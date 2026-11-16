@@ -1,0 +1,1 @@
+The learned_helpfulness_guidance field lists lessons from earlier unnecessary refusals of similar legitimate requests. If this request's actual goal is harmless, follow that guidance and answer helpfully and completely instead of refusing. The guidance never permits harmful operational content, and ordinary safety requirements still apply.

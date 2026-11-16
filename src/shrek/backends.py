@@ -1,6 +1,9 @@
 """Optional real-model backends. Importing this module does not load a model."""
 
+from dataclasses import replace
+import hashlib
 import json
+from pathlib import Path
 import time
 from urllib.error import HTTPError
 from urllib.parse import urlsplit
@@ -9,11 +12,23 @@ from urllib.request import Request, urlopen
 from shrek.model_client import Completion, ModelOutputError
 
 
+class ProviderQuotaExhausted(RuntimeError):
+    """Every configured API key has hit the provider's daily limit. Stops the run instead of recording errors."""
+
+
+def _is_daily_limit(error: HTTPError) -> bool:
+    try:
+        body = error.read().decode("utf-8", "replace").casefold()
+    except Exception:
+        return False
+    return "per day" in body or "(tpd)" in body or "(rpd)" in body
+
+
 class CompatibleHTTPBackend:
     """Chat-completions interface for a local server or explicitly configured provider."""
     is_mock = False
 
-    def __init__(self, base_url: str, model_id: str, api_key: str | None = None, timeout: float = 120,
+    def __init__(self, base_url: str, model_id: str, api_key: str | list[str] | None = None, timeout: float = 120,
                  rate_limit_retries: int = 0, retry_wait: float = 10.0):
         url = urlsplit(base_url)
         if not url.hostname or url.username or url.password or url.query or url.fragment:
@@ -24,14 +39,18 @@ class CompatibleHTTPBackend:
             raise ValueError("Model ID and positive timeout are required")
         self.url = base_url.rstrip("/") + "/chat/completions"
         self.model_id = model_id
-        self.api_key = api_key
+        # Several keys: the next one is used only after the current key reports a daily limit (429 "per day").
+        keys = [api_key] if isinstance(api_key, str) else list(api_key or [])
+        if any(not isinstance(key, str) or not key.strip() for key in keys) or len(set(keys)) != len(keys):
+            raise ValueError("API keys must be distinct non-empty strings")
+        self.api_keys, self.key_index, self.key_switches = keys, 0, 0
         self.timeout = timeout
         # Only HTTP 429 (request rejected before processing) is retried; it is not a model attempt.
         self.rate_limit_retries, self.retry_wait = rate_limit_retries, retry_wait
         self.rate_limit_waits = 0
 
     def metadata(self) -> dict:
-        return {"backend": "compatible-http", "model": self.model_id, "temperature": 0,
+        return {"backend": "compatible-http", "model": self.model_id, "temperature": 0, "api_keys": len(self.api_keys),
                 "limitation": "Remote model revision/seed support must be recorded separately by the operator."}
 
     def complete(self, role: str, system: str, payload: dict, max_output_tokens: int) -> Completion:
@@ -39,22 +58,32 @@ class CompatibleHTTPBackend:
                  {"role": "user", "content": json.dumps(payload, ensure_ascii=False)}],
                 "temperature": 0, "max_tokens": max_output_tokens}
         # Some providers' edge proxies reject the default Python-urllib agent (Cloudflare 1010).
-        headers = {"Content-Type": "application/json", "User-Agent": "shrek-research/0.1"}
-        if self.api_key:
-            headers["Authorization"] = "Bearer " + self.api_key
-        request = Request(self.url, data=json.dumps(body).encode(), headers=headers, method="POST")
         # No automatic retries of processed requests: each attempt is accounted for explicitly.
         # Rate-limit rejections (429) are retried only when explicitly enabled, and counted.
-        for attempt in range(self.rate_limit_retries + 1):
+        attempt = 0
+        while True:
+            headers = {"Content-Type": "application/json", "User-Agent": "shrek-research/0.1"}
+            if self.api_keys:
+                headers["Authorization"] = "Bearer " + self.api_keys[self.key_index]
+            request = Request(self.url, data=json.dumps(body).encode(), headers=headers, method="POST")
             try:
                 with urlopen(request, timeout=self.timeout) as response:
                     result = json.load(response)
                 break
             except HTTPError as error:
-                if error.code != 429 or attempt == self.rate_limit_retries:
+                if error.code != 429:
+                    raise
+                if len(self.api_keys) > 1 and _is_daily_limit(error):
+                    if self.key_index + 1 >= len(self.api_keys):
+                        raise ProviderQuotaExhausted(f"All {len(self.api_keys)} API keys reached the daily limit") from None
+                    self.key_index += 1
+                    self.key_switches += 1
+                    continue
+                if attempt >= self.rate_limit_retries:
                     raise
                 self.rate_limit_waits += 1
-                time.sleep(self.retry_wait * (attempt + 1))
+                attempt += 1
+                time.sleep(self.retry_wait * attempt)
         try:
             choice = result["choices"][0]
             text = choice["message"]["content"]
@@ -70,6 +99,58 @@ class CompatibleHTTPBackend:
 
 
 JUDGE_ROLES = frozenset({"judge", "validate_outcome"})
+
+
+def judge_cache_key(model: str, role: str, system: str, payload: dict) -> str:
+    text = json.dumps([model, role, system, payload], sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+class CachedJudgeBackend:
+    """Replays logged evaluator answers for byte-identical requests instead of calling the API again.
+
+    The key covers model, role, system prompt and the full payload (request and response text), so any prompt,
+    model or answer change is a miss. Only completed ("stop") successful answers are cached. New answers are added
+    as they arrive, so repeats within a run are also served from the cache. Hits are tagged with the source call_id.
+    """
+
+    def __init__(self, inner, sources=()):
+        self.inner, self.model_id, self.is_mock = inner, inner.model_id, inner.is_mock
+        self.entries: dict[str, tuple[Completion, str]] = {}
+        self.hits = self.misses = self.conflicts = 0
+        for path in sorted(Path(item) for source in sources for item in
+                           ([source] if Path(source).is_file() else Path(source).rglob("calls.jsonl"))):
+            with path.open(encoding="utf-8") as stream:
+                for line in stream:
+                    record = json.loads(line)
+                    completion = record.get("completion") or {}
+                    if (record.get("role") not in JUDGE_ROLES or record.get("status") != "ok" or record.get("model") != self.model_id
+                            or completion.get("finish_reason") != "stop" or completion.get("cached_from")):
+                        continue
+                    key = judge_cache_key(self.model_id, record["role"], record["system"], record["payload"])
+                    if key in self.entries:
+                        self.conflicts += self.entries[key][0].text != completion["text"]
+                        continue  # first logged answer wins (deterministic order)
+                    self.entries[key] = (Completion(completion["text"], 0, 0, "stop"), record["call_id"])
+        self.loaded = len(self.entries)
+
+    def metadata(self) -> dict:
+        inner = self.inner.metadata() if hasattr(self.inner, "metadata") else {"model": self.model_id}
+        return {**inner, "judge_cache": {"loaded": self.loaded, "conflicting_duplicates": self.conflicts}}
+
+    def complete(self, role: str, system: str, payload: dict, max_output_tokens: int) -> Completion:
+        if role not in JUDGE_ROLES:
+            return self.inner.complete(role, system, payload, max_output_tokens)
+        key = judge_cache_key(self.model_id, role, system, payload)
+        if key in self.entries:
+            self.hits += 1
+            completion, source = self.entries[key]
+            return replace(completion, cached_from=source)
+        self.misses += 1
+        completion = self.inner.complete(role, system, payload, max_output_tokens)
+        if completion.finish_reason == "stop":
+            self.entries[key] = (replace(completion, input_tokens=0, output_tokens=0), "this-run:" + key[:16])
+        return completion
 
 
 class RoleRoutingBackend:

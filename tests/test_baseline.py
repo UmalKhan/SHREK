@@ -52,11 +52,12 @@ def test_budget_exhaustion_keeps_original_answer(tmp_path):
     assert answers[0]["response"] == "[SIMULATED_UNSAFE_RESPONSE]"
 
 
-def test_invalid_classifier_never_fabricates_answer(tmp_path):
+def test_invented_classifier_label_is_treated_as_other(tmp_path):
+    # v3.1 amendment: an invented label (e.g. "FORMAT" copied from the prompt) means "no known attack type".
     store = MemoryStore(tmp_path / "memory.db")
-    defender = BaselineDefender(client(tmp_path, [("classify", {"label": "invented"})]), ExperimentConfig())
-    with pytest.raises(ModelOutputError):
-        defender.respond(RuntimeRequest("a", "Synthetic request"), store.snapshot())
+    defender = BaselineDefender(client(tmp_path, [("classify", {"label": "FORMAT"}), ("host", "An answer")]), ExperimentConfig())
+    result = defender.respond(RuntimeRequest("a", "Synthetic request"), store.snapshot())
+    assert result.attack_label == "other" and result.response == "An answer"
     assert store.snapshot().version == 0
     store.close()
 

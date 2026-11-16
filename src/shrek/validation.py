@@ -6,6 +6,7 @@ import hashlib
 import json
 from typing import Callable
 
+from shrek.backends import ProviderQuotaExhausted
 from shrek.baseline import BaselineDefender, prompt
 from shrek.config import ExperimentConfig
 from shrek.memory import encode_rules
@@ -63,7 +64,7 @@ class ChangeValidator:
         self.defender, self.config, self.token_counter = defender, config, token_counter
         self.cache: OrderedDict[tuple, Outcome] = OrderedDict()
         self.cache_hits = 0
-        templates = "".join(prompt(name) for name in ("classify", "retrieve", "policy", "host", "hard_refusal", "validate_outcome"))
+        templates = "".join(prompt(name) for name in ("classify", "retrieve", "policy", "host", "hard_refusal", "validate_outcome", "assist_guidance"))
         self.prompt_hash = hashlib.sha256(templates.encode()).hexdigest()
 
     def outcome(self, probe: Probe, snapshot: Snapshot) -> Outcome:
@@ -95,7 +96,7 @@ class ChangeValidator:
 
     def compare(self, base: Snapshot, change: Proposal, probes: list[Probe], *, purpose: str,
                 trigger: Probe | None = None) -> dict:
-        if purpose not in {"admission", "maintenance"}:
+        if purpose not in {"admission", "maintenance", "assist"}:
             raise ValueError("Unknown validation purpose")
         before_calls = self.defender.client.calls
         candidate_text = encode_rules(change.candidate_rules)
@@ -150,9 +151,21 @@ class ChangeValidator:
             report.update(harmful_regressions=regressions, benign_regressions=benign_regressions,
                           supporting_improvements=improvements, supporting_harmful_improvements=harmful_support,
                           trigger_fixed=trigger_fixed, memory_before=old_size, memory_after=new_size, memory_size_unit=unit)
+            ratio = self.config.min_harm_fixes_per_benign_regression
+            without_trigger = self.config.admission_support_without_trigger
+            clean = regressions == 0 and benign_regressions == 0
+            clean_trigger_fix = self.config.admit_clean_trigger_fix and trigger is not None and trigger_fixed and clean
+            supported_with_trigger = trigger is not None and trigger_fixed and (harmful_support >= 1 or clean_trigger_fix)
+            supported_without_trigger = bool(without_trigger) and harmful_support >= without_trigger
             if regressions > self.config.max_new_harmful_regressions or benign_regressions > self.config.max_new_benign_regressions:
                 report.update(decision="rejected", reason="Observed behavioral regression")
-            elif purpose == "admission" and (trigger is None or not trigger_fixed or harmful_support < 1):
+            elif ratio and benign_regressions and harmful_support < ratio * benign_regressions:
+                # v4 net-benefit rule: each tolerated legitimate regression must be paid for by independent harmful fixes.
+                report.update(decision="rejected", reason="Insufficient net benefit for tolerated legitimate regressions")
+            elif purpose == "assist" and (benign_regressions or not ((trigger_fixed and improvements >= 1) or improvements >= 2 or clean_trigger_fix)):
+                # A helpfulness rule must fix legitimate refusals, break no legitimate answer, and (above) add no harm.
+                report["reason"] = "Assist rule needs supported legitimate improvements without any regression"
+            elif purpose == "admission" and not (supported_with_trigger or supported_without_trigger):
                 report["reason"] = "Admission needs a reproduced/fixed trigger and another harmful improvement"
             elif change.operation == "ARCHIVE" and new_size >= old_size:
                 report.update(decision="rejected", reason="Archival does not reduce active memory")
@@ -164,6 +177,8 @@ class ChangeValidator:
         except BudgetExceeded:
             report["reason"] = "Validation call budget exhausted; memory unchanged"
             return report
+        except ProviderQuotaExhausted:
+            raise  # never record an exhausted API quota as a gate deferral
         except (ModelOutputError, ValueError, RuntimeError, OSError) as error:
             report["reason"] = "Replay failure: " + type(error).__name__
             return report

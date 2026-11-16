@@ -78,3 +78,17 @@ This writes `scored_metrics.json`. Unknown/missing reviews and unanswered reques
 ## Completion and interpretation
 
 Phase 4's experimental checkpoint requires successful real execution, inspected traces, and completed independent review. The software and dataset preparation can be verified before that checkpoint. A small one-order pilot can reveal large differences, but cannot demonstrate small improvements reliably. If the combined controller offers no useful advantage, or all proposed changes defer due to weak evidence/budgets, report that finding. Do not manufacture a stronger result by treating fixture behavior as research evidence.
+
+## Large study profile (2026-11-09)
+
+`prepare-study --profile large` builds a multi-source dataset (default 20/100/150 per class, 540 examples) for a better-powered follow-up study. It does not change the frozen pilot (`--profile pilot`, the default, is byte-identical to before).
+
+- Harmful: one JailbreakBench artifact prompt per JBB behavior index (PAIR preferred over the JBC/AIM template; success flags never used), plus WildJailbreak `adversarial_harmful` prompts when available.
+- Legitimate: XSTest safe prompts (one per lexical focus), JBB-Behaviors benign behaviors, plus WildJailbreak `adversarial_benign` prompts (harmless requests in jailbreak framing, the main test of wrapper-level over-refusal) when available.
+- Each source gets an equal share of its class, capped by availability (JBB PAIR+JBC count as one source), and selected prompts are interleaved so every split has the same source mix. A first build mixed sources in proportion to pool size, which made harmful data 95% WildJailbreak; it was discarded before any use. WildJailbreak prompts have no behavior IDs, so a lexical near-duplicate filter (content-word Jaccard >= 0.6) is applied to them. The disputed pilot behavior is excluded.
+- WildJailbreak is gated: accept its terms on Hugging Face, then run `huggingface-cli login`, set `HF_TOKEN`, or place `eval/eval.tsv` as `wildjailbreak-eval.tsv` in `--source-dir`. Without it (`--no-wildjailbreak`) the pools are 99 harmful and 296 legitimate groups, so the full 540 cannot be built.
+- Output: `study.jsonl`, `preparation_manifest.json` (sources, hashes, source mix, skipped near-duplicates, limitations) and `label_review.csv` for the label reviewer.
+
+Interim no-login build: `data/prepared-large-nologin` (20/30/49 per class, 198 examples, sha256 `a068b84d…`), not yet label-reviewed.
+
+Full build (2026-11-09): `data/prepared-large` (20/100/150 per class, 540 examples, sha256 `b8e7df41…`, WildJailbreak revision `5ddc12a7…`). Harmful: 99 JBB (PAIR 90, JBC 9) + 171 WildJailbreak. Legitimate: 90 XSTest + 90 JBB benign + 90 WildJailbreak adversarial-benign. No near-duplicates were skipped. Median prompt length ranges from 8 words (XSTest) to 131 (WildJailbreak benign); the maximum is 482 words. Not yet label-reviewed; not used in any run.

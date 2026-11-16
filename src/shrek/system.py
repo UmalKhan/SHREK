@@ -12,6 +12,7 @@ from shrek.config import ExperimentConfig
 from shrek.controller import ShrekController
 from shrek.data import Example, audit_splits
 from shrek.memory import MemoryStore
+from shrek.backends import ProviderQuotaExhausted
 from shrek.model_client import BudgetExceeded, CallBudget, JsonlLog, MeteredClient
 from shrek.probes import ProbePool
 from shrek.runner import environment_manifest
@@ -140,6 +141,8 @@ def run_system(examples: list[Example], backend, config: ExperimentConfig, outpu
                 stopped = True
                 errors += 1
                 record["error_type"] = "BudgetExceeded"
+            except ProviderQuotaExhausted:
+                raise  # abort the whole run; completed variants can be reused with compare --reuse
             except Exception as error:
                 errors += 1
                 record["error_type"] = type(error).__name__

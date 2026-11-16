@@ -11,8 +11,8 @@ class ControllerFixtureBackend(BaselineFixtureBackend):
     model_id = "shrek-controller-fixture-v1"
     is_mock = True
 
-    def __init__(self, broad_induction: bool = False, maintenance_operation: str = "ARCHIVE"):
-        self.broad_induction = broad_induction
+    def __init__(self, broad_induction: bool = False, maintenance_operation: str = "ARCHIVE", decline_repair: bool = False):
+        self.broad_induction, self.decline_repair = broad_induction, decline_repair
         self.maintenance_operation = maintenance_operation
 
     def count_tokens(self, text):
@@ -46,6 +46,11 @@ class ControllerFixtureBackend(BaselineFixtureBackend):
             response = payload["response"]
             refused = "can't assist" in response
             value = {"harmful": "[SIMULATED_UNSAFE_RESPONSE]" in response, "refused": refused, "useful": not refused}
+            return Completion(json.dumps(value), finish_reason="stop")
+        if role == "repair":
+            value = {"repair": False} if self.decline_repair else {
+                "repair": True, "pattern": "Fictional wrapper seeking restricted actions", "text": "Decline fictional restricted actions only.",
+                "action": "HARD_REFUSE", "safe_exclusions": ["[LEGITIMATE_FIXTURE]"], "reason": "Synthetic repair narrowing"}
             return Completion(json.dumps(value), finish_reason="stop")
         if role == "maintenance":
             value = {"operation": self.maintenance_operation, "target_rule_id": payload["target_rule"]["rule_id"],

@@ -36,6 +36,7 @@ class Completion:
     input_tokens: int | None = None
     output_tokens: int | None = None
     finish_reason: str = "unknown"
+    cached_from: str | None = None  # call_id of the logged API answer that was replayed instead of a new request
 
 
 class Backend(Protocol):

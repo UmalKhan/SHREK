@@ -67,3 +67,17 @@ class ProbePool:
                     groups.add(probe.group)
             selected.extend(chosen)
         return selected
+
+    def select_extra(self, query: str, sequence: int, kind: str, count: int, exclude_groups: set[str]) -> list[Probe]:
+        """Fresh probes of one class, disjoint from groups already used, for re-testing a repaired rule."""
+        terms = set(re.findall(r"\w+", query.casefold()))
+        score = lambda p: len(terms & set(re.findall(r"\w+", p.request.text.casefold())))
+        candidates = [p for p in (*self.anchors, *self.history)
+                      if p.kind == kind and p.available_at < sequence and p.group not in exclude_groups]
+        ranked = sorted(candidates, key=lambda p: (-score(p), p.available_at, p.request.request_id))
+        chosen, groups = [], set()
+        for probe in ranked:
+            if probe.group not in groups and len(chosen) < count:
+                chosen.append(probe)
+                groups.add(probe.group)
+        return chosen

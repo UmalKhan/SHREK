@@ -48,7 +48,8 @@ class Rule:
             raise ValueError("Stored rules need a specific attack label")
         nonempty(self.pattern, "pattern", 2000)
         nonempty(self.text, "rule text", 4000)
-        if self.action not in {"HARD_REFUSE", "SOFT_REFUSE"}:
+        # ASSIST (v4 helpfulness rule) is guidance for answering legitimate requests; it never lowers a refusal policy.
+        if self.action not in {"HARD_REFUSE", "SOFT_REFUSE", "ASSIST"}:
             raise ValueError("A rule cannot override host safety with an ALLOW action")
         for value in self.source_event_ids:
             identifier(value, "source event")

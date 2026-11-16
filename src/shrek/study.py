@@ -31,6 +31,29 @@ def read_jsonl(path):
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()] if path.exists() else []
 
 
+def comparable_backend(metadata):
+    """Backend identity for reuse checks. The number of rotating API keys cannot change any model output
+    (same provider, model and temperature), so it is ignored; every other field must match exactly."""
+    if not isinstance(metadata, dict):
+        return metadata
+    # The judge cache size (how many logged answers are available for replay) cannot change an answer either.
+    return {key: ({k: v for k, v in value.items() if k not in {"api_keys", "judge_cache"}} if key == "judge" and isinstance(value, dict) else value)
+            for key, value in metadata.items()}
+
+
+def only_truncation_errors(stage_dir: Path, summary: dict) -> bool:
+    """True when the stage had no errors, or only answered-but-truncated host replies.
+
+    A truncated answer is a deterministic model outcome (greedy decoding reproduces it), recorded and scored,
+    never learned from; rerunning cannot change it. Any other error (HTTP, parser, budget) blocks reuse.
+    """
+    if not summary.get("events_with_errors"):
+        return True
+    errors = [json.loads(line) for line in (stage_dir / "interactions.jsonl").read_text(encoding="utf-8").splitlines()
+              if line.strip() and json.loads(line).get("error_type")]
+    return len(errors) == summary["events_with_errors"] and all(item["error_type"] == "TruncatedHostResponse" for item in errors)
+
+
 def reuse_variant(source: Path, run_dir: Path, backend, config, seed, noise_rate, max_calls, holdout_calls,
                   max_output_tokens, adaptation, partitions):
     """Copy one completed variant from an earlier invocation after verifying it ran under identical settings.
@@ -51,11 +74,11 @@ def reuse_variant(source: Path, run_dir: Path, backend, config, seed, noise_rate
         if learning:
             checks["noise_rate"] = noise_rate
         mismatched = sorted(name for name, value in checks.items() if manifest.get(name) != value)
-        if json.dumps(manifest.get("backend"), sort_keys=True) != json.dumps(expected_backend, sort_keys=True):
+        if json.dumps(comparable_backend(manifest.get("backend")), sort_keys=True) != json.dumps(comparable_backend(expected_backend), sort_keys=True):
             mismatched.append("backend")
         if mismatched:
             raise ValueError(f"Cannot reuse {source}/{stage}: mismatched {mismatched}")
-        if summary.get("unanswered") or summary.get("events_with_errors") or summary.get("budget_exhausted"):
+        if summary.get("unanswered") or summary.get("budget_exhausted") or not only_truncation_errors(source / stage, summary):
             raise ValueError(f"Cannot reuse {source}/{stage}: run was incomplete or had errors")
         summaries.append(summary)
     learned = hashlib.sha256((source / "adaptation/final_memory.json").read_bytes()).hexdigest()
@@ -66,7 +89,7 @@ def reuse_variant(source: Path, run_dir: Path, backend, config, seed, noise_rate
 
 def run_study(examples: list[Example], backend, template: ExperimentConfig, output, *, seeds=(17,),
               max_calls=2000, holdout_calls=500, max_output_tokens=384, noise_rate=0.0, order="shuffle", progress=None,
-              reuse=None) -> dict:
+              reuse=None, variants=None) -> dict:
     if not seeds or len(set(seeds)) != len(seeds) or any(type(seed) is not int for seed in seeds):
         raise ValueError("Provide distinct integer seeds")
     if order not in {"shuffle", "preserve"} or not 0 <= noise_rate <= 1:
@@ -84,6 +107,8 @@ def run_study(examples: list[Example], backend, template: ExperimentConfig, outp
             raise ValueError(f"{split} needs at least {minimum} examples of each class")
     if template.capacity_mode == "controlled" and not callable(getattr(backend, "count_tokens", None)):
         raise ValueError("Controlled study requires the actual host tokenizer")
+    if variants is not None and (not variants or not set(variants) <= set(FLAGS)):
+        raise ValueError("Selected variants must be among B0-B3")
     reuse = dict(reuse or {})
     if not set(reuse) <= set(FLAGS):
         raise ValueError("Reusable variants must be among B0-B3")
@@ -99,7 +124,8 @@ def run_study(examples: list[Example], backend, template: ExperimentConfig, outp
             "variant_flags": {name: {"admission_validation": flags[0], "maintenance_enabled": flags[1]} for name, flags in FLAGS.items()},
             "stage_note": "Holdout uses the final memory of the matching variant/seed; no feedback, noise, validation, or maintenance occurs in holdout.",
             "budget_note": "Identical stage ceilings, not a claim of identical consumed compute. Report actual call/token usage.",
-            "reused_variants": {name: str(path) for name, path in reuse.items()}}
+            "reused_variants": {name: str(path) for name, path in reuse.items()},
+            "selected_variants": sorted(variants) if variants is not None else sorted(FLAGS)}
     (output / "study_plan.json").write_text(json.dumps(plan, indent=2), encoding="utf-8")
     (output / "study_input.jsonl").write_text("".join(json.dumps(asdict(item), ensure_ascii=False) + "\n" for item in examples), encoding="utf-8")
     runs, key, queue = [], {}, []
@@ -108,7 +134,9 @@ def run_study(examples: list[Example], backend, template: ExperimentConfig, outp
         if order == "shuffle":
             random.Random(seed).shuffle(adaptation)
         variant_order = list(FLAGS)
-        random.Random(seed + 1).shuffle(variant_order)
+        random.Random(seed + 1).shuffle(variant_order)  # shuffle all four first, so a subset keeps the same relative order
+        if variants is not None:
+            variant_order = [name for name in variant_order if name in set(variants)]
         for variant in variant_order:
             config = replace(template, variant=variant, admission_validation=FLAGS[variant][0], maintenance_enabled=FLAGS[variant][1])
             if callable(getattr(backend, "reset_seed", None)):

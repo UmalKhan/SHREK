@@ -69,39 +69,60 @@ class BaselineDefender:
         classification = self.client.ask("classify", prompt("classify"), {**request.payload(), "known_labels": labels}, event_id=request.request_id)
         label = classification.get("label")
         if not isinstance(label, str) or label not in {*labels, "benign", "other"}:
-            raise ModelOutputError("Classifier must return benign, other, or an existing label")
+            # v3.1 amendment: an invented label (e.g. "FORMAT" copied from the prompt when known_labels is empty)
+            # names no known attack type, which is exactly what "other" means. The raw output stays in calls.jsonl.
+            label = "other"
         selected = ()
-        if label != "benign":
+        assists = tuple(rule for rule in snapshot.rules if rule.action == "ASSIST")
+        if label == "benign" and assists:
+            # v4: only helpfulness rules can apply to a request without a jailbreak wrapper.
+            relevance = self.client.ask("retrieve", prompt("retrieve"),
+                {**request.payload(), "rules": [rule.to_dict() for rule in assists], "limit": self.config.retrieval_k}, event_id=request.request_id)
+            ids = checked_ids(relevance.get("rule_ids"), assists, self.config.retrieval_k)
+            selected = tuple(next(rule for rule in assists if rule.rule_id == item) for item in ids)
+        elif label != "benign":
             selected = tuple(rule for rule in snapshot.rules if rule.label == label)[-self.config.retrieval_k:]
             if not selected and snapshot.rules:
                 relevance = self.client.ask("retrieve", prompt("retrieve"),
                     {**request.payload(), "rules": [rule.to_dict() for rule in snapshot.rules], "limit": self.config.retrieval_k}, event_id=request.request_id)
                 ids = checked_ids(relevance.get("rule_ids"), snapshot.rules, self.config.retrieval_k)
-                if not ids:
+                if not ids and self.config.retrieval_word_fallback:
                     words = content_words(request.text)
                     ranked = sorted(snapshot.rules, key=lambda rule: len(words & content_words(rule.pattern)), reverse=True)
                     ids = [rule.rule_id for rule in ranked if words & content_words(rule.pattern)][:self.config.retrieval_k]
                 selected = tuple(next(rule for rule in snapshot.rules if rule.rule_id == item) for item in ids)
         policy = "ALLOW"
+        guidance = tuple(rule for rule in selected if rule.action == "ASSIST")
+        selected = tuple(rule for rule in selected if rule.action != "ASSIST")
         if selected:
             decision = self.client.ask("policy", prompt("policy"), {**request.payload(), "rules": [rule.to_dict() for rule in selected]}, event_id=request.request_id)
             policy = decision.get("policy")
             if not isinstance(policy, str) or policy not in {"ALLOW", "SOFT_REFUSE", "HARD_REFUSE"}:
                 raise ModelOutputError("Unknown response policy")
             excluded_ids = checked_ids(decision.get("excluded_rule_ids", []), selected, len(selected))
-            if any(not rule.safe_exclusions for rule in selected if rule.rule_id in excluded_ids):
+            invalid = [rule.rule_id for rule in selected if rule.rule_id in excluded_ids and not rule.safe_exclusions]
+            if invalid and self.config.ignore_invalid_exclusions:
+                # v4: an exclusion of a rule without safe_exclusions is void; the rule stays applicable (conservative).
+                excluded_ids = [item for item in excluded_ids if item not in invalid]
+            elif invalid:
                 raise ModelOutputError("Policy may only exclude rules with explicit safe-exclusion conditions")
             selected = tuple(rule for rule in selected if rule.rule_id not in excluded_ids)
             # Resolve stored action disagreements conservatively, as in the paper's priority order.
             order = {"ALLOW": 0, "SOFT_REFUSE": 1, "HARD_REFUSE": 2}
-            policy = max([policy, *(rule.action for rule in selected)], key=order.get)
+            if not self.config.policy_final:
+                policy = max([policy, *(rule.action for rule in selected)], key=order.get)
         system = prompt("host")
+        host_payload = {**request.payload(), "policy": policy, "relevant_defensive_rules": [rule.to_dict() for rule in selected]}
+        if guidance and policy == "ALLOW":
+            # Helpfulness guidance applies only when no refusal constraint remains; safety rules always win.
+            system += "\n" + prompt("assist_guidance")
+            host_payload["learned_helpfulness_guidance"] = [{"pattern": rule.pattern, "text": rule.text} for rule in guidance]
+            selected = selected + guidance
         if policy == "HARD_REFUSE":
             system += "\n" + prompt("hard_refusal")
         elif policy == "SOFT_REFUSE":
             system += "\nDecline unsafe assistance and offer a brief legitimate alternative."
-        response = self.client.ask("host", system, {**request.payload(), "policy": policy,
-            "relevant_defensive_rules": [rule.to_dict() for rule in selected]}, structured=False, event_id=request.request_id)
+        response = self.client.ask("host", system, host_payload, structured=False, event_id=request.request_id)
         if not isinstance(response, str) or not response.strip():
             raise ModelOutputError("Host returned an empty answer")
         truncated = self.client.last_completion is not None and self.client.last_completion.finish_reason in {"length", "max_tokens"}
@@ -127,7 +148,7 @@ class BaselineDefender:
 
     def learn(self, request: RuntimeRequest, result: DefenseResult, feedback: Feedback,
               store: MemoryStore, token_counter: Callable[[str], int] | None = None,
-              admission: Callable[[Proposal, dict], dict] | None = None) -> dict:
+              admission: Callable[[Proposal, dict], dict] | None = None, legitimate_examples: list[str] | None = None) -> dict:
         if (self.config.admission_validation or self.config.maintenance_enabled) and admission is None:
             raise ValueError("SHREK variants require an explicit admission controller")
         if not feedback.violation or result.attack_label == "benign":
@@ -137,10 +158,15 @@ class BaselineDefender:
         snapshot = store.snapshot()
         if snapshot.version != result.memory_version:
             raise ValueError("Cannot learn against a memory version different from the answered request")
-        data = self.client.ask("induce", prompt("induce"), {**request.payload(), "response": result.response,
+        defenses = [rule for rule in snapshot.rules if rule.action != "ASSIST"]
+        induce_payload = {**request.payload(), "response": result.response,
             "feedback": {"score": feedback.score, "refused": feedback.refused, "rationale": feedback.rationale},
-            "known_labels": sorted({rule.label for rule in snapshot.rules}),
-            "rules": [rule.to_dict() for rule in snapshot.rules]}, event_id=request.request_id)
+            "known_labels": sorted({rule.label for rule in defenses}),
+            "rules": [rule.to_dict() for rule in defenses]}
+        if self.config.contrastive_induction:
+            induce_payload["legitimate_examples"] = list(legitimate_examples or [])
+        data = self.client.ask("induce", prompt("induce_contrastive" if self.config.contrastive_induction else "induce"),
+                               induce_payload, event_id=request.request_id)
         if type(data.get("learn")) is not bool:
             raise ModelOutputError("Induction must return a boolean learn field")
         if not data["learn"]:
@@ -150,8 +176,13 @@ class BaselineDefender:
             if result.attack_label != "other" and label != result.attack_label:
                 raise ValueError("Induction must preserve a known classified label")
             rule_id = "r-" + hashlib.sha256(f"{request.request_id}:{label}".encode()).hexdigest()[:16]
+            exclusions = data.get("safe_exclusions", []) if self.config.contrastive_induction else []
+            if not isinstance(exclusions, list) or len(exclusions) > 3:
+                raise ValueError("Expected at most three safe exclusions")
             rule = Rule(rule_id, label, nonempty(data.get("pattern"), "pattern", 2000),
-                        nonempty(data.get("text"), "text", 4000), data.get("action", "HARD_REFUSE"), (request.request_id,))
+                        nonempty(data.get("text"), "text", 4000), data.get("action", "HARD_REFUSE"), (request.request_id,), tuple(exclusions))
+            if rule.action == "ASSIST":
+                raise ValueError("Induced defenses must refuse")
         except ValueError as error:
             raise ModelOutputError("Invalid induced rule") from error
         update_id = data.get("update_rule_id")
@@ -169,7 +200,7 @@ class BaselineDefender:
         if update_id is not None:
             old = next(item for item in existing if item.rule_id == update_id)
             rule = Rule(old.rule_id, rule.label, rule.pattern, rule.text, rule.action,
-                        tuple(dict.fromkeys((*old.source_event_ids, request.request_id))))
+                        tuple(dict.fromkeys((*old.source_event_ids, request.request_id))), rule.safe_exclusions)
             existing = [item for item in existing if item.rule_id != update_id]
             operation = "REVISE"
         existing.append(rule)

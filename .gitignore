@@ -39,3 +39,7 @@ runs/**
 # Operating system files
 .DS_Store
 Thumbs.db
+
+# API keys
+all_apis.txt
+.venv-laya/

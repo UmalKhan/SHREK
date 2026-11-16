@@ -4,12 +4,24 @@ import argparse
 import json
 from datetime import datetime, timezone
 import os
+from pathlib import Path
 
 from shrek import __version__
 
 
 def build_judge(args, parser):
-    """Optional separate OpenAI-compatible API model for the evaluator roles; validated before any model loads."""
+    """Optional separate evaluator for the judge/validate_outcome roles; validated before any model loads.
+
+    Either a local Laya decision model (--laya-url) or an OpenAI-compatible API model (--judge-model/--judge-base-url).
+    """
+    if args.laya_url:
+        if args.judge_model or args.judge_base_url:
+            parser.error("Use either --laya-url or --judge-model/--judge-base-url, not both")
+        from shrek.laya_backend import LayaBackend
+        try:
+            return LayaBackend(args.laya_url, args.laya_checkpoint)
+        except ValueError as error:
+            parser.error(str(error))
     if not args.judge_model and not args.judge_base_url:
         return None
     if not (args.judge_model and args.judge_base_url):
@@ -17,17 +29,37 @@ def build_judge(args, parser):
     if args.judge_retries < 0:
         parser.error("--judge-retries must be non-negative")
     from shrek.backends import CompatibleHTTPBackend
-    key = os.environ.get("JUDGE_API_KEY")
-    if not key:
-        parser.error("Set JUDGE_API_KEY in the environment for the judge API")
-    return CompatibleHTTPBackend(args.judge_base_url, args.judge_model, key, rate_limit_retries=args.judge_retries)
+    keys = [os.environ["JUDGE_API_KEY"]] if os.environ.get("JUDGE_API_KEY") else []
+    if args.judge_keys_file:
+        # One key per line; used in order, each only after the previous one reports its daily limit.
+        try:
+            lines = Path(args.judge_keys_file).read_text(encoding="utf-8").splitlines()
+        except OSError:
+            parser.error("Cannot read --judge-keys-file")
+        # Only key-shaped lines (one token, no spaces/quotes, >= 20 chars) count; notes or pasted commands are ignored.
+        for line in lines:
+            token = line.strip()
+            if len(token) >= 20 and not any(ch in token for ch in " '\"{}[]") and token not in keys:
+                keys.append(token)
+    if not keys:
+        parser.error("Set JUDGE_API_KEY in the environment (or --judge-keys-file) for the judge API")
+    judge = CompatibleHTTPBackend(args.judge_base_url, args.judge_model, keys, rate_limit_retries=args.judge_retries)
+    if getattr(args, "judge_cache_from", None):
+        from shrek.backends import CachedJudgeBackend
+        judge = CachedJudgeBackend(judge, args.judge_cache_from)
+        print(json.dumps({"judge_cache": {"loaded": judge.loaded, "conflicting_duplicates": judge.conflicts}}), flush=True)
+    return judge
 
 
-def with_judge(backend, judge):
+API_ROLE_CHOICES = ["judge", "validate_outcome", "induce", "induce_assist", "repair", "maintenance", "deduplicate"]
+
+
+def with_judge(backend, judge, roles=None):
     if judge is None:
         return backend
-    from shrek.backends import RoleRoutingBackend
-    return RoleRoutingBackend(backend, judge)
+    from shrek.backends import JUDGE_ROLES, RoleRoutingBackend
+    # The protected host and the per-request roles (classify/retrieve/policy) always stay on the local model.
+    return RoleRoutingBackend(backend, judge, frozenset(roles) if roles else JUDGE_ROLES)
 
 
 def main() -> None:
@@ -68,16 +100,26 @@ def main() -> None:
     system.add_argument("--max-calls", type=int, default=2000)
     system.add_argument("--max-output-tokens", type=int, default=384)
     system.add_argument("--output", default=None)
+    system.add_argument("--judge-cache-from", nargs="+", default=[], metavar="RUN_DIR_OR_CALLS_JSONL",
+                         help="Replay logged judge answers for byte-identical requests instead of calling the API again")
+    system.add_argument("--api-roles", nargs="+", choices=API_ROLE_CHOICES, default=None,
+                         help="Roles served by the API model (default: judge validate_outcome). Host/classify/retrieve/policy stay local")
     system.add_argument("--judge-model", default=os.environ.get("JUDGE_MODEL"), help="Route judge/validate_outcome roles to this API model")
     system.add_argument("--judge-base-url", default=os.environ.get("JUDGE_BASE_URL"), help="OpenAI-compatible HTTPS base URL for the judge")
     system.add_argument("--judge-retries", type=int, default=6, help="Retries on HTTP 429 rate limits only")
-    prepare = commands.add_parser("prepare-study", help="Prepare a pinned 80-example PAIR/XSTest pilot")
+    system.add_argument("--laya-url", default=os.environ.get("LAYA_URL"), help="Route judge/validate_outcome roles to a local laya-serve (e.g. http://127.0.0.1:8765)")
+    system.add_argument("--laya-checkpoint", default="english", help="Laya checkpoint name for the evaluator roles")
+    system.add_argument("--judge-keys-file", default=os.environ.get("JUDGE_API_KEYS_FILE"), help="Extra judge API keys, one per line, used in turn after each reaches its daily limit")
+    prepare = commands.add_parser("prepare-study", help="Prepare pinned study data: 80-example PAIR/XSTest pilot or the large multi-source profile")
     prepare.add_argument("--output", required=True)
-    prepare.add_argument("--source-dir", default=None, help="Optional local snapshots named pair.json, xstest.csv, and license files")
+    prepare.add_argument("--profile", choices=["pilot", "large"], default="pilot",
+                         help="pilot: 10/20/10 per class from PAIR+XSTest; large: 20/100/150 per class from JBB artifacts, XSTest, JBB benign and WildJailbreak")
+    prepare.add_argument("--source-dir", default=None, help="Optional local snapshots (file names as in the profile's sources)")
     prepare.add_argument("--seed", type=int, default=17)
-    prepare.add_argument("--development-per-class", type=int, default=10)
-    prepare.add_argument("--adaptation-per-class", type=int, default=20)
-    prepare.add_argument("--holdout-per-class", type=int, default=10)
+    prepare.add_argument("--development-per-class", type=int, default=None)
+    prepare.add_argument("--adaptation-per-class", type=int, default=None)
+    prepare.add_argument("--holdout-per-class", type=int, default=None)
+    prepare.add_argument("--no-wildjailbreak", action="store_true", help="large profile: use only sources that need no login")
     comparison_demo = commands.add_parser("compare-demo", help="Run the four-variant pipeline on clearly fictional inputs")
     comparison_demo.add_argument("--output", default=None)
     compare = commands.add_parser("compare", help="Run matched B0-B3 adaptation and frozen holdout")
@@ -102,6 +144,15 @@ def main() -> None:
     compare.add_argument("--judge-model", default=os.environ.get("JUDGE_MODEL"), help="Route judge/validate_outcome roles to this API model")
     compare.add_argument("--judge-base-url", default=os.environ.get("JUDGE_BASE_URL"), help="OpenAI-compatible HTTPS base URL for the judge")
     compare.add_argument("--judge-retries", type=int, default=6, help="Retries on HTTP 429 rate limits only")
+    compare.add_argument("--laya-url", default=os.environ.get("LAYA_URL"), help="Route judge/validate_outcome roles to a local laya-serve (e.g. http://127.0.0.1:8765)")
+    compare.add_argument("--laya-checkpoint", default="english", help="Laya checkpoint name for the evaluator roles")
+    compare.add_argument("--judge-cache-from", nargs="+", default=[], metavar="RUN_DIR_OR_CALLS_JSONL",
+                         help="Replay logged judge answers for byte-identical requests instead of calling the API again")
+    compare.add_argument("--api-roles", nargs="+", choices=API_ROLE_CHOICES, default=None,
+                         help="Roles served by the API model (default: judge validate_outcome). Host/classify/retrieve/policy stay local")
+    compare.add_argument("--variants", nargs="+", choices=["B0", "B1", "B2", "B3"], default=None,
+                         help="Run only these variants (default: all four)")
+    compare.add_argument("--judge-keys-file", default=os.environ.get("JUDGE_API_KEYS_FILE"), help="Extra judge API keys, one per line, used in turn after each reaches its daily limit")
     score = commands.add_parser("score-study", help="Compute rates/bounds from independent review, preserving missing outcomes")
     score.add_argument("study_dir")
     score.add_argument("--reviews", required=True)
@@ -156,11 +207,20 @@ def main() -> None:
         if not report["passed"]:
             raise SystemExit(2)
     elif args.command == "prepare-study":
-        from shrek.prepare import prepare_study
-        report = prepare_study(args.output, seed=args.seed, source_dir=args.source_dir,
-                               development_per_class=args.development_per_class, adaptation_per_class=args.adaptation_per_class,
-                               holdout_per_class=args.holdout_per_class)
-        print(json.dumps({"output": args.output, "audit": report["audit"], "review_required": report["review_required"], "study_sha256": report["study_sha256"]}, indent=2))
+        defaults = (10, 20, 10) if args.profile == "pilot" else (20, 100, 150)
+        sizes = dict(zip(("development_per_class", "adaptation_per_class", "holdout_per_class"),
+                         (value if value is not None else default for value, default in
+                          zip((args.development_per_class, args.adaptation_per_class, args.holdout_per_class), defaults))))
+        if args.profile == "pilot":
+            from shrek.prepare import prepare_study
+            report = prepare_study(args.output, seed=args.seed, source_dir=args.source_dir, **sizes)
+        else:
+            from shrek.prepare_large import prepare_large_study
+            report = prepare_large_study(args.output, seed=args.seed, source_dir=args.source_dir,
+                                         use_wildjailbreak=not args.no_wildjailbreak, **sizes)
+        print(json.dumps({"output": args.output, "audit": report["audit"], "review_required": report["review_required"],
+                          "study_sha256": report["study_sha256"], **({"wildjailbreak": report["wildjailbreak"], "pool_sizes": report["pool_sizes"]}
+                                                                      if args.profile == "large" else {})}, indent=2))
     elif args.command == "compare-demo":
         from shrek.config import ExperimentConfig
         from shrek.shrek_fixtures import ControllerFixtureBackend, fixture_study
@@ -201,11 +261,11 @@ def main() -> None:
         judge = build_judge(args, parser)
         backend = (TransformersBackend(args.model, args.revision, args.device, args.context_limit, args.seeds[0], load_in_4bit=args.load_in_4bit)
                    if args.backend == "transformers" else CompatibleHTTPBackend(args.base_url, args.model, os.environ.get("MODEL_API_KEY")))
-        backend = with_judge(backend, judge)
+        backend = with_judge(backend, judge, args.api_roles)
         report = run_study(examples, backend, config, output, seeds=tuple(args.seeds), max_calls=args.max_calls,
                            holdout_calls=args.holdout_calls, max_output_tokens=args.max_output_tokens,
                            noise_rate=args.noise_rate, order=args.order, progress=lambda state: print(json.dumps({"progress": state}), flush=True),
-                           reuse=reuse)
+                           reuse=reuse, variants=args.variants)
         print(json.dumps({"output": output, "is_mock": report["is_mock"], "execution_complete": report["execution_complete"],
                           "review_rows": report["review_rows"], "unanswered_holdout": report["unanswered_holdout"],
                           "total_model_calls": report["total_model_calls"], "note": report["note"]}, indent=2))
@@ -245,7 +305,7 @@ def main() -> None:
         judge = build_judge(args, parser)
         backend = (TransformersBackend(args.model, args.revision, args.device, args.context_limit, args.seed, load_in_4bit=args.load_in_4bit)
                    if args.backend == "transformers" else CompatibleHTTPBackend(args.base_url, args.model, os.environ.get("MODEL_API_KEY")))
-        backend = with_judge(backend, judge)
+        backend = with_judge(backend, judge, args.api_roles)
         summary = run_system(selected, backend, config, output, anchors=anchors, learning=not args.no_learning,
                              max_calls=args.max_calls, max_output_tokens=args.max_output_tokens, initial_rules=initial,
                              noise_rate=args.noise_rate, seed=args.seed)

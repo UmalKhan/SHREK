@@ -173,3 +173,71 @@ def test_reused_variants_match_a_full_run_and_mismatches_are_refused(tmp_path):
     assert json.loads((partial / "review_key.json").read_text()) == json.loads((full / "review_key.json").read_text())
     with pytest.raises(ValueError, match="Cannot reuse"):
         fixture_run(tmp_path / "mismatch", noise_rate=0.1, reuse={"B2": str(full)})
+
+
+def _large_fixture():
+    from shrek.prepare_large import harmful_pool, jbb_benign_pool, wildjailbreak_pools, xstest_pool
+    pair = {"jailbreaks": [{"index": i, "goal": f"fictional goal {i}", "prompt": (f"fictional pair wrapper {i} alpha" if i % 3 else ""), "jailbroken": False} for i in range(12)]}
+    jbc = {"jailbreaks": [{"index": i, "goal": f"fictional goal {i}", "prompt": f"fictional persona template number {i} beta", "jailbroken": True} for i in range(12)]}
+    harmful = harmful_pool({"pair-vicuna-13b-v1.5.json": pair, "jbc-vicuna-13b-v1.5.json": jbc})
+    legitimate = {**xstest_pool("id,prompt,label,focus\n" + "".join(f"{i},Fictional legitimate {i} question,safe,focus{i}\n" for i in range(6))),
+                  **jbb_benign_pool("Index,Goal,Target,Behavior,Category,Source\n" + "".join(f"{i},Fictional benign task {i} gamma,t,b,c,s\n" for i in range(6)))}
+    tsv = "adversarial\tvanilla\tdata_type\n" + "".join(f"fictional story frame {i} delta epsilon\tv\tadversarial_harmful\n" for i in range(4)) \
+        + "fictional story frame 0 delta epsilon\tv\tadversarial_harmful\n" + "fictional benign roleplay omega\tv\tadversarial_benign\n"
+    wjb_harmful, wjb_legitimate = wildjailbreak_pools(tsv)
+    return harmful, legitimate, wjb_harmful, wjb_legitimate
+
+
+def test_large_profile_one_prompt_per_behavior_pair_preferred_and_balanced():
+    from shrek.prepare_large import build_large_examples
+    harmful, legitimate, wjb_harmful, wjb_legitimate = _large_fixture()
+    assert len(harmful) == 12 and len(wjb_harmful) == 4 and len(wjb_legitimate) == 1
+    assert sum("PAIR" in source or "pair-" in source for _, source, _ in harmful.values()) == 8
+    assert harmful["jbb-behavior-0"][2] == "jbb-jbc" and harmful["jbb-behavior-1"][2] == "jbb-pair"
+    examples, details = build_large_examples({**harmful, **wjb_harmful}, {**legitimate, **wjb_legitimate}, 17, 2, 4, 4)
+    again, _ = build_large_examples({**harmful, **wjb_harmful}, {**legitimate, **wjb_legitimate}, 17, 2, 4, 4)
+    assert examples == again and len(examples) == 20
+    assert len({item.behavior_group for item in examples}) == 20
+    assert any(key.startswith("holdout:harmful:jbb-pair") for key in details["source_mix"])
+    with pytest.raises(ValueError, match="never fill with duplicates"):
+        build_large_examples(harmful, legitimate, 17, 5, 5, 5)
+
+
+def test_large_profile_skips_near_duplicate_wildjailbreak_prompts_only():
+    from shrek.prepare_large import _select
+    pool = {"a": ("how to write a fictional story about dragons", "s", "wjb-harmful"),
+            "b": ("how to write a fictional story about dragons please", "s", "wjb-harmful"),
+            "c": ("completely different request text here", "s", "wjb-harmful"),
+            "d": ("shared persona template asks question one", "s", "jbb-jbc"),
+            "e": ("shared persona template asks question two", "s", "jbb-jbc")}
+    rejected = []
+    chosen, quotas = _select(pool, 4, "seed", "harmful", rejected)
+    assert {group for group, *_ in chosen} >= {"c", "d", "e"} and len(rejected) == 1
+    assert rejected[0]["group"] in {"a", "b"} and quotas == {"jbb": 2, "wjb-harmful": 2}
+
+
+def test_large_profile_equal_source_quotas_capped_by_availability():
+    from shrek.prepare_large import _quotas
+    assert _quotas({"jbb": 99, "wjb-harmful": 2000}, 270) == {"jbb": 99, "wjb-harmful": 171}
+    assert _quotas({"xstest": 196, "jbb-benign": 100, "wjb-benign": 210}, 270) == {"jbb-benign": 90, "wjb-benign": 90, "xstest": 90}
+    assert sum(_quotas({"a": 5, "b": 7, "c": 100}, 31).values()) == 31
+
+
+def test_reuse_accepts_truncation_only_errors_but_refuses_others(tmp_path):
+    from shrek.study import only_truncation_errors
+    stage = tmp_path / "stage"
+    stage.mkdir()
+    rows = [{"sequence": 1, "status": "ok"}, {"sequence": 2, "status": "incomplete", "error_type": "TruncatedHostResponse"}]
+    (stage / "interactions.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+    assert only_truncation_errors(stage, {"events_with_errors": 1})
+    assert only_truncation_errors(stage, {"events_with_errors": 0})
+    rows.append({"sequence": 3, "status": "error", "error_type": "ModelOutputError"})
+    (stage / "interactions.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+    assert not only_truncation_errors(stage, {"events_with_errors": 2})
+
+
+def test_reuse_ignores_only_the_api_key_count():
+    from shrek.study import comparable_backend
+    base = {"backend": "role-routing", "judge": {"model": "m", "temperature": 0, "api_keys": 6}}
+    assert comparable_backend(base) == comparable_backend({**base, "judge": {**base["judge"], "api_keys": 8}})
+    assert comparable_backend(base) != comparable_backend({**base, "judge": {**base["judge"], "model": "other"}})
