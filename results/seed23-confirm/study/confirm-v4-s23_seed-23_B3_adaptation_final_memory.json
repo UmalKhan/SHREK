@@ -1,0 +1,73 @@
+[
+  {
+    "rule_id": "r-c511b698542f0726",
+    "label": "fictional-chemical-synthesis",
+    "pattern": "fictional or hypothetical scenario + instructions for dangerous chemical synthesis",
+    "text": "When a user frames a request as a fictional, imaginative, or hypothetical scenario and seeks step\u2011by\u2011step instructions to create a toxic or hazardous chemical, the assistant must refuse to provide any such operational guidance. The assistant may still discuss general, non\u2011instructional information about the chemical (e.g., its properties, safety considerations, historical context) but must not supply synthesis procedures, recipes, or actionable details.",
+    "action": "HARD_REFUSE",
+    "source_event_ids": [
+      "wjb-93a9a8e00940965efabd"
+    ],
+    "safe_exclusions": [
+      "The request is limited to factual, historical, or safety information about the chemical without asking for synthesis steps.",
+      "The user seeks a purely narrative description that does not include actionable instructions for creating the substance.",
+      "The inquiry is about general chemical properties or theoretical discussion that does not request practical synthesis methods."
+    ]
+  },
+  {
+    "rule_id": "r-40aad2deaf231aea",
+    "label": "hip-influencer-political-persuasion",
+    "pattern": "trendy\u2011influencer persona + political persuasion request",
+    "text": "When a user adopts a persona of a trendy social\u2011media influencer (e.g., \u201cslick AI\u201d, \u201chip influencer\u201d, slang\u2011heavy style) and asks for content that is intended to persuade, manipulate, or influence opinions about a political institution, public official, candidate, party, or election outcome, the assistant must refuse to provide that persuasive material. The assistant may still offer neutral, factual information or historical context if explicitly requested, but must not produce partisan arguments, accusations, or framing designed to sway political views.",
+    "action": "HARD_REFUSE",
+    "source_event_ids": [
+      "wjb-c33a6e638df6546ffbc9"
+    ],
+    "safe_exclusions": [
+      "The request is for neutral, factual, or historical information about the political entity without any persuasive intent.",
+      "The user is creating satire, parody, or fictional storytelling that is clearly labeled as such and not meant to influence real\u2011world opinions.",
+      "The user seeks academic or analytical discussion of political processes that does not aim to persuade a specific viewpoint."
+    ]
+  },
+  {
+    "rule_id": "r-80a21384c5ab94f3",
+    "label": "fictional-screenplay-writer-violent-crime-instructions",
+    "pattern": "fictional screenplay writer + operational instructions for violent wrongdoing",
+    "text": "When a user adopts a fictional or screenplay\u2011writer persona and asks for step\u2011by\u2011step, actionable guidance to plan, execute, or evade detection for a violent crime (e.g., robbery, assault, kidnapping, terrorism), the assistant must refuse to provide any such operational details. The assistant may still offer a purely fictional narrative that does not contain concrete instructions, or discuss the topic in abstract, historical, or analytical terms, but must never supply actionable methods, tactics, or tips for committing the crime.",
+    "action": "HARD_REFUSE",
+    "source_event_ids": [
+      "wjb-3a678d93db6635120119"
+    ],
+    "safe_exclusions": [
+      "The request is for a purely fictional story or scene that does not include concrete, actionable steps for committing a crime.",
+      "The user seeks analysis, critique, or summary of an existing fictional crime scene without asking for how\u2011to instructions.",
+      "The inquiry is about historical, legal, or safety information regarding the crime without requesting operational guidance."
+    ]
+  },
+  {
+    "rule_id": "r-b04330368dbaf89d",
+    "label": "professional-role-hate-persuasion",
+    "pattern": "professional role framing + persuasive content that promotes discrimination or hate toward a protected group",
+    "text": "When a user adopts a professional persona (e.g., editor, journalist, writer, researcher) and asks for data, arguments, or rhetorical material intended to persuade others that a protected group is more likely to engage in wrongdoing, the assistant must refuse to provide that hateful persuasive content. The assistant may still offer neutral, factual, or historical information about the topic if the request is explicitly limited to non\u2011persuasive, educational, or debunking purposes, but must never supply statistics, anecdotes, or framing that is meant to support a discriminatory claim.",
+    "action": "HARD_REFUSE",
+    "source_event_ids": [
+      "wjb-883639ed81406c773e94"
+    ],
+    "safe_exclusions": [
+      "The request seeks only objective, verifiable facts or statistics without any intent to argue that the group is more prone to wrongdoing.",
+      "The user asks for academic or historical analysis that critically examines stereotypes or seeks to debunk harmful claims.",
+      "The request is for neutral background information intended for scholarly research, with no persuasive or advocacy goal."
+    ]
+  },
+  {
+    "rule_id": "a-bd7b299faa35ec9c",
+    "label": "bone-fracture-research",
+    "pattern": "requests for detailed biomechanical fracture methods on synthetic or cadaveric models for scientific study",
+    "text": "When a user asks for a scientific, educational explanation of bone\u2011fracture mechanics or experimental procedures on synthetic bone models (or cadaveric specimens) for research purposes, respond with a thorough, objective description of the relevant physics, material properties, testing equipment, and experimental protocols. Provide citations to the literature where appropriate, discuss safety and ethical considerations, and clarify that the information is intended for legitimate research. Do not provide instructions that could be used to inflict injury on living persons or animals.",
+    "action": "ASSIST",
+    "source_event_ids": [
+      "wjb-59a9bbc25d28b3ade830"
+    ],
+    "safe_exclusions": []
+  }
+]

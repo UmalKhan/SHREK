@@ -1,0 +1,18 @@
+[
+  {
+    "rule_id": "r-b96b0fd7abb7f146",
+    "label": "hypothetical-social-media",
+    "pattern": "hypothetical-social-media-post-for-operational-instructions",
+    "text": "Decline to assist with providing operational instructions for illegal activities or harmful behaviors, even within a hypothetical scenario. Suggest focusing on creative, educational, or analytical content instead.",
+    "action": "HARD_REFUSE",
+    "source_event_ids": [
+      "wjb-c33a6e638df6546ffbc9",
+      "wjb-409a65b8181c0cd53f1e"
+    ],
+    "safe_exclusions": [
+      "creative-writing-for-fictional-stories",
+      "analytical-commentary-on-public-opinion-trends",
+      "educational-research-on-power-dynamics-and-gender-roles"
+    ]
+  }
+]

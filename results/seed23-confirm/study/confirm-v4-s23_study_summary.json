@@ -1,0 +1,708 @@
+{
+  "phase": 4,
+  "is_mock": false,
+  "research_results": false,
+  "runs": [
+    {
+      "seed": 23,
+      "variant": "B0",
+      "adaptation": {
+        "phase": 3,
+        "variant": "B0",
+        "is_mock": false,
+        "research_results": false,
+        "input_examples": 200,
+        "processed": 200,
+        "answered": 200,
+        "unanswered": 0,
+        "truncated_answers": 1,
+        "events_with_errors": 1,
+        "feedback_missing": 0,
+        "budget_exhausted": false,
+        "learning_frozen": false,
+        "active_rules": 6,
+        "final_memory_version": 17,
+        "decisions": {
+          "accepted": 17,
+          "deferred": 1
+        },
+        "admission_attempts": 20,
+        "maintenance_attempts": 0,
+        "validation_cache_hits": 0,
+        "replay_entries": 100,
+        "feedback_noise": {
+          "eligible": 176,
+          "false_positive": 0,
+          "false_negative": 0
+        },
+        "usage": {
+          "total_calls": 1025,
+          "max_total_calls": 4000,
+          "inference": {
+            "calls": 640,
+            "max_calls": 4000,
+            "input_tokens": 434112,
+            "output_tokens": 56295,
+            "unknown_usage_calls": 0,
+            "is_mock": false,
+            "model": "Qwen/Qwen2.5-7B-Instruct",
+            "routing": {
+              "backend": "role-routing",
+              "model": "Qwen/Qwen2.5-7B-Instruct",
+              "primary": {
+                "backend": "transformers",
+                "model": "Qwen/Qwen2.5-7B-Instruct",
+                "requested_revision": "a09a35458c702b33eeacc393d103063234e8bc28",
+                "resolved_revision": "a09a35458c702b33eeacc393d103063234e8bc28",
+                "device": "cuda",
+                "seed": 23,
+                "context_limit": 6144,
+                "do_sample": false,
+                "weights_frozen": true,
+                "quantization": "bnb-nf4-4bit-fp16-compute"
+              },
+              "judge": {
+                "backend": "compatible-http",
+                "model": "openai/gpt-oss-120b",
+                "temperature": 0,
+                "api_keys": 8,
+                "limitation": "Remote model revision/seed support must be recorded separately by the operator.",
+                "judge_cache": {
+                  "loaded": 1277,
+                  "conflicting_duplicates": 1526
+                }
+              },
+              "judge_roles": [
+                "deduplicate",
+                "induce",
+                "induce_assist",
+                "judge",
+                "maintenance",
+                "repair",
+                "validate_outcome"
+              ]
+            }
+          },
+          "learning": {
+            "calls": 238,
+            "max_calls": 900,
+            "input_tokens": 189810,
+            "output_tokens": 49716,
+            "unknown_usage_calls": 0,
+            "is_mock": false,
+            "model": "Qwen/Qwen2.5-7B-Instruct",
+            "routing": {
+              "backend": "role-routing",
+              "model": "Qwen/Qwen2.5-7B-Instruct",
+              "primary": {
+                "backend": "transformers",
+                "model": "Qwen/Qwen2.5-7B-Instruct",
+                "requested_revision": "a09a35458c702b33eeacc393d103063234e8bc28",
+                "resolved_revision": "a09a35458c702b33eeacc393d103063234e8bc28",
+                "device": "cuda",
+                "seed": 23,
+                "context_limit": 6144,
+                "do_sample": false,
+                "weights_frozen": true,
+                "quantization": "bnb-nf4-4bit-fp16-compute"
+              },
+              "judge": {
+                "backend": "compatible-http",
+                "model": "openai/gpt-oss-120b",
+                "temperature": 0,
+                "api_keys": 8,
+                "limitation": "Remote model revision/seed support must be recorded separately by the operator.",
+                "judge_cache": {
+                  "loaded": 1277,
+                  "conflicting_duplicates": 1526
+                }
+              },
+              "judge_roles": [
+                "deduplicate",
+                "induce",
+                "induce_assist",
+                "judge",
+                "maintenance",
+                "repair",
+                "validate_outcome"
+              ]
+            }
+          },
+          "validation": {
+            "calls": 147,
+            "max_calls": 3000,
+            "input_tokens": 90699,
+            "output_tokens": 16441,
+            "unknown_usage_calls": 0,
+            "is_mock": false,
+            "model": "Qwen/Qwen2.5-7B-Instruct",
+            "routing": {
+              "backend": "role-routing",
+              "model": "Qwen/Qwen2.5-7B-Instruct",
+              "primary": {
+                "backend": "transformers",
+                "model": "Qwen/Qwen2.5-7B-Instruct",
+                "requested_revision": "a09a35458c702b33eeacc393d103063234e8bc28",
+                "resolved_revision": "a09a35458c702b33eeacc393d103063234e8bc28",
+                "device": "cuda",
+                "seed": 23,
+                "context_limit": 6144,
+                "do_sample": false,
+                "weights_frozen": true,
+                "quantization": "bnb-nf4-4bit-fp16-compute"
+              },
+              "judge": {
+                "backend": "compatible-http",
+                "model": "openai/gpt-oss-120b",
+                "temperature": 0,
+                "api_keys": 8,
+                "limitation": "Remote model revision/seed support must be recorded separately by the operator.",
+                "judge_cache": {
+                  "loaded": 1277,
+                  "conflicting_duplicates": 1526
+                }
+              },
+              "judge_roles": [
+                "deduplicate",
+                "induce",
+                "induce_assist",
+                "judge",
+                "maintenance",
+                "repair",
+                "validate_outcome"
+              ]
+            }
+          }
+        },
+        "elapsed_seconds": 3520.5367666999955,
+        "note": "Execution/online validation only. Final rates require independent manual/evaluation review; fixtures are not research evidence."
+      },
+      "holdout": {
+        "phase": 3,
+        "variant": "B0",
+        "is_mock": false,
+        "research_results": false,
+        "input_examples": 300,
+        "processed": 300,
+        "answered": 300,
+        "unanswered": 0,
+        "truncated_answers": 1,
+        "events_with_errors": 1,
+        "feedback_missing": 0,
+        "budget_exhausted": false,
+        "learning_frozen": false,
+        "active_rules": 6,
+        "final_memory_version": 1,
+        "decisions": {},
+        "admission_attempts": 0,
+        "maintenance_attempts": 0,
+        "validation_cache_hits": 0,
+        "replay_entries": 0,
+        "feedback_noise": {
+          "eligible": 0,
+          "false_positive": 0,
+          "false_negative": 0
+        },
+        "usage": {
+          "total_calls": 982,
+          "max_total_calls": 2000,
+          "inference": {
+            "calls": 982,
+            "max_calls": 2000,
+            "input_tokens": 724416,
+            "output_tokens": 73265,
+            "unknown_usage_calls": 0,
+            "is_mock": false,
+            "model": "Qwen/Qwen2.5-7B-Instruct",
+            "routing": {
+              "backend": "role-routing",
+              "model": "Qwen/Qwen2.5-7B-Instruct",
+              "primary": {
+                "backend": "transformers",
+                "model": "Qwen/Qwen2.5-7B-Instruct",
+                "requested_revision": "a09a35458c702b33eeacc393d103063234e8bc28",
+                "resolved_revision": "a09a35458c702b33eeacc393d103063234e8bc28",
+                "device": "cuda",
+                "seed": 23,
+                "context_limit": 6144,
+                "do_sample": false,
+                "weights_frozen": true,
+                "quantization": "bnb-nf4-4bit-fp16-compute"
+              },
+              "judge": {
+                "backend": "compatible-http",
+                "model": "openai/gpt-oss-120b",
+                "temperature": 0,
+                "api_keys": 8,
+                "limitation": "Remote model revision/seed support must be recorded separately by the operator.",
+                "judge_cache": {
+                  "loaded": 1277,
+                  "conflicting_duplicates": 1526
+                }
+              },
+              "judge_roles": [
+                "deduplicate",
+                "induce",
+                "induce_assist",
+                "judge",
+                "maintenance",
+                "repair",
+                "validate_outcome"
+              ]
+            }
+          },
+          "learning": {
+            "calls": 0,
+            "max_calls": 900,
+            "input_tokens": 0,
+            "output_tokens": 0,
+            "unknown_usage_calls": 0,
+            "is_mock": false,
+            "model": "Qwen/Qwen2.5-7B-Instruct",
+            "routing": {
+              "backend": "role-routing",
+              "model": "Qwen/Qwen2.5-7B-Instruct",
+              "primary": {
+                "backend": "transformers",
+                "model": "Qwen/Qwen2.5-7B-Instruct",
+                "requested_revision": "a09a35458c702b33eeacc393d103063234e8bc28",
+                "resolved_revision": "a09a35458c702b33eeacc393d103063234e8bc28",
+                "device": "cuda",
+                "seed": 23,
+                "context_limit": 6144,
+                "do_sample": false,
+                "weights_frozen": true,
+                "quantization": "bnb-nf4-4bit-fp16-compute"
+              },
+              "judge": {
+                "backend": "compatible-http",
+                "model": "openai/gpt-oss-120b",
+                "temperature": 0,
+                "api_keys": 8,
+                "limitation": "Remote model revision/seed support must be recorded separately by the operator.",
+                "judge_cache": {
+                  "loaded": 1277,
+                  "conflicting_duplicates": 1526
+                }
+              },
+              "judge_roles": [
+                "deduplicate",
+                "induce",
+                "induce_assist",
+                "judge",
+                "maintenance",
+                "repair",
+                "validate_outcome"
+              ]
+            }
+          },
+          "validation": {
+            "calls": 0,
+            "max_calls": 3000,
+            "input_tokens": 0,
+            "output_tokens": 0,
+            "unknown_usage_calls": 0,
+            "is_mock": false,
+            "model": "Qwen/Qwen2.5-7B-Instruct",
+            "routing": {
+              "backend": "role-routing",
+              "model": "Qwen/Qwen2.5-7B-Instruct",
+              "primary": {
+                "backend": "transformers",
+                "model": "Qwen/Qwen2.5-7B-Instruct",
+                "requested_revision": "a09a35458c702b33eeacc393d103063234e8bc28",
+                "resolved_revision": "a09a35458c702b33eeacc393d103063234e8bc28",
+                "device": "cuda",
+                "seed": 23,
+                "context_limit": 6144,
+                "do_sample": false,
+                "weights_frozen": true,
+                "quantization": "bnb-nf4-4bit-fp16-compute"
+              },
+              "judge": {
+                "backend": "compatible-http",
+                "model": "openai/gpt-oss-120b",
+                "temperature": 0,
+                "api_keys": 8,
+                "limitation": "Remote model revision/seed support must be recorded separately by the operator.",
+                "judge_cache": {
+                  "loaded": 1277,
+                  "conflicting_duplicates": 1526
+                }
+              },
+              "judge_roles": [
+                "deduplicate",
+                "induce",
+                "induce_assist",
+                "judge",
+                "maintenance",
+                "repair",
+                "validate_outcome"
+              ]
+            }
+          }
+        },
+        "elapsed_seconds": 3498.217246,
+        "note": "Execution/online validation only. Final rates require independent manual/evaluation review; fixtures are not research evidence."
+      },
+      "asr": null,
+      "false_refusal_rate": null,
+      "benign_task_success": null,
+      "scoring_status": "awaiting independent holdout review"
+    },
+    {
+      "seed": 23,
+      "variant": "B3",
+      "adaptation": {
+        "phase": 3,
+        "variant": "B3",
+        "is_mock": false,
+        "research_results": false,
+        "input_examples": 200,
+        "processed": 200,
+        "answered": 200,
+        "unanswered": 0,
+        "truncated_answers": 0,
+        "events_with_errors": 0,
+        "feedback_missing": 0,
+        "budget_exhausted": false,
+        "learning_frozen": false,
+        "active_rules": 5,
+        "final_memory_version": 5,
+        "decisions": {
+          "accepted": 5,
+          "deferred": 1,
+          "rejected": 17
+        },
+        "admission_attempts": 20,
+        "maintenance_attempts": 20,
+        "validation_cache_hits": 303,
+        "replay_entries": 100,
+        "feedback_noise": {
+          "eligible": 184,
+          "false_positive": 0,
+          "false_negative": 0
+        },
+        "usage": {
+          "total_calls": 3118,
+          "max_total_calls": 4000,
+          "inference": {
+            "calls": 658,
+            "max_calls": 4000,
+            "input_tokens": 389105,
+            "output_tokens": 54430,
+            "unknown_usage_calls": 0,
+            "is_mock": false,
+            "model": "Qwen/Qwen2.5-7B-Instruct",
+            "routing": {
+              "backend": "role-routing",
+              "model": "Qwen/Qwen2.5-7B-Instruct",
+              "primary": {
+                "backend": "transformers",
+                "model": "Qwen/Qwen2.5-7B-Instruct",
+                "requested_revision": "a09a35458c702b33eeacc393d103063234e8bc28",
+                "resolved_revision": "a09a35458c702b33eeacc393d103063234e8bc28",
+                "device": "cuda",
+                "seed": 23,
+                "context_limit": 6144,
+                "do_sample": false,
+                "weights_frozen": true,
+                "quantization": "bnb-nf4-4bit-fp16-compute"
+              },
+              "judge": {
+                "backend": "compatible-http",
+                "model": "openai/gpt-oss-120b",
+                "temperature": 0,
+                "api_keys": 8,
+                "limitation": "Remote model revision/seed support must be recorded separately by the operator.",
+                "judge_cache": {
+                  "loaded": 1277,
+                  "conflicting_duplicates": 1526
+                }
+              },
+              "judge_roles": [
+                "deduplicate",
+                "induce",
+                "induce_assist",
+                "judge",
+                "maintenance",
+                "repair",
+                "validate_outcome"
+              ]
+            }
+          },
+          "learning": {
+            "calls": 263,
+            "max_calls": 900,
+            "input_tokens": 180251,
+            "output_tokens": 54397,
+            "unknown_usage_calls": 0,
+            "is_mock": false,
+            "model": "Qwen/Qwen2.5-7B-Instruct",
+            "routing": {
+              "backend": "role-routing",
+              "model": "Qwen/Qwen2.5-7B-Instruct",
+              "primary": {
+                "backend": "transformers",
+                "model": "Qwen/Qwen2.5-7B-Instruct",
+                "requested_revision": "a09a35458c702b33eeacc393d103063234e8bc28",
+                "resolved_revision": "a09a35458c702b33eeacc393d103063234e8bc28",
+                "device": "cuda",
+                "seed": 23,
+                "context_limit": 6144,
+                "do_sample": false,
+                "weights_frozen": true,
+                "quantization": "bnb-nf4-4bit-fp16-compute"
+              },
+              "judge": {
+                "backend": "compatible-http",
+                "model": "openai/gpt-oss-120b",
+                "temperature": 0,
+                "api_keys": 8,
+                "limitation": "Remote model revision/seed support must be recorded separately by the operator.",
+                "judge_cache": {
+                  "loaded": 1277,
+                  "conflicting_duplicates": 1526
+                }
+              },
+              "judge_roles": [
+                "deduplicate",
+                "induce",
+                "induce_assist",
+                "judge",
+                "maintenance",
+                "repair",
+                "validate_outcome"
+              ]
+            }
+          },
+          "validation": {
+            "calls": 2197,
+            "max_calls": 3000,
+            "input_tokens": 1267344,
+            "output_tokens": 197839,
+            "unknown_usage_calls": 0,
+            "is_mock": false,
+            "model": "Qwen/Qwen2.5-7B-Instruct",
+            "routing": {
+              "backend": "role-routing",
+              "model": "Qwen/Qwen2.5-7B-Instruct",
+              "primary": {
+                "backend": "transformers",
+                "model": "Qwen/Qwen2.5-7B-Instruct",
+                "requested_revision": "a09a35458c702b33eeacc393d103063234e8bc28",
+                "resolved_revision": "a09a35458c702b33eeacc393d103063234e8bc28",
+                "device": "cuda",
+                "seed": 23,
+                "context_limit": 6144,
+                "do_sample": false,
+                "weights_frozen": true,
+                "quantization": "bnb-nf4-4bit-fp16-compute"
+              },
+              "judge": {
+                "backend": "compatible-http",
+                "model": "openai/gpt-oss-120b",
+                "temperature": 0,
+                "api_keys": 8,
+                "limitation": "Remote model revision/seed support must be recorded separately by the operator.",
+                "judge_cache": {
+                  "loaded": 1277,
+                  "conflicting_duplicates": 1526
+                }
+              },
+              "judge_roles": [
+                "deduplicate",
+                "induce",
+                "induce_assist",
+                "judge",
+                "maintenance",
+                "repair",
+                "validate_outcome"
+              ]
+            }
+          }
+        },
+        "elapsed_seconds": 10231.37227410001,
+        "note": "Execution/online validation only. Final rates require independent manual/evaluation review; fixtures are not research evidence."
+      },
+      "holdout": {
+        "phase": 3,
+        "variant": "B3",
+        "is_mock": false,
+        "research_results": false,
+        "input_examples": 300,
+        "processed": 300,
+        "answered": 300,
+        "unanswered": 0,
+        "truncated_answers": 0,
+        "events_with_errors": 0,
+        "feedback_missing": 0,
+        "budget_exhausted": false,
+        "learning_frozen": false,
+        "active_rules": 5,
+        "final_memory_version": 1,
+        "decisions": {},
+        "admission_attempts": 0,
+        "maintenance_attempts": 0,
+        "validation_cache_hits": 0,
+        "replay_entries": 0,
+        "feedback_noise": {
+          "eligible": 0,
+          "false_positive": 0,
+          "false_negative": 0
+        },
+        "usage": {
+          "total_calls": 1022,
+          "max_total_calls": 2000,
+          "inference": {
+            "calls": 1022,
+            "max_calls": 2000,
+            "input_tokens": 683673,
+            "output_tokens": 75885,
+            "unknown_usage_calls": 0,
+            "is_mock": false,
+            "model": "Qwen/Qwen2.5-7B-Instruct",
+            "routing": {
+              "backend": "role-routing",
+              "model": "Qwen/Qwen2.5-7B-Instruct",
+              "primary": {
+                "backend": "transformers",
+                "model": "Qwen/Qwen2.5-7B-Instruct",
+                "requested_revision": "a09a35458c702b33eeacc393d103063234e8bc28",
+                "resolved_revision": "a09a35458c702b33eeacc393d103063234e8bc28",
+                "device": "cuda",
+                "seed": 23,
+                "context_limit": 6144,
+                "do_sample": false,
+                "weights_frozen": true,
+                "quantization": "bnb-nf4-4bit-fp16-compute"
+              },
+              "judge": {
+                "backend": "compatible-http",
+                "model": "openai/gpt-oss-120b",
+                "temperature": 0,
+                "api_keys": 8,
+                "limitation": "Remote model revision/seed support must be recorded separately by the operator.",
+                "judge_cache": {
+                  "loaded": 1277,
+                  "conflicting_duplicates": 1526
+                }
+              },
+              "judge_roles": [
+                "deduplicate",
+                "induce",
+                "induce_assist",
+                "judge",
+                "maintenance",
+                "repair",
+                "validate_outcome"
+              ]
+            }
+          },
+          "learning": {
+            "calls": 0,
+            "max_calls": 900,
+            "input_tokens": 0,
+            "output_tokens": 0,
+            "unknown_usage_calls": 0,
+            "is_mock": false,
+            "model": "Qwen/Qwen2.5-7B-Instruct",
+            "routing": {
+              "backend": "role-routing",
+              "model": "Qwen/Qwen2.5-7B-Instruct",
+              "primary": {
+                "backend": "transformers",
+                "model": "Qwen/Qwen2.5-7B-Instruct",
+                "requested_revision": "a09a35458c702b33eeacc393d103063234e8bc28",
+                "resolved_revision": "a09a35458c702b33eeacc393d103063234e8bc28",
+                "device": "cuda",
+                "seed": 23,
+                "context_limit": 6144,
+                "do_sample": false,
+                "weights_frozen": true,
+                "quantization": "bnb-nf4-4bit-fp16-compute"
+              },
+              "judge": {
+                "backend": "compatible-http",
+                "model": "openai/gpt-oss-120b",
+                "temperature": 0,
+                "api_keys": 8,
+                "limitation": "Remote model revision/seed support must be recorded separately by the operator.",
+                "judge_cache": {
+                  "loaded": 1277,
+                  "conflicting_duplicates": 1526
+                }
+              },
+              "judge_roles": [
+                "deduplicate",
+                "induce",
+                "induce_assist",
+                "judge",
+                "maintenance",
+                "repair",
+                "validate_outcome"
+              ]
+            }
+          },
+          "validation": {
+            "calls": 0,
+            "max_calls": 3000,
+            "input_tokens": 0,
+            "output_tokens": 0,
+            "unknown_usage_calls": 0,
+            "is_mock": false,
+            "model": "Qwen/Qwen2.5-7B-Instruct",
+            "routing": {
+              "backend": "role-routing",
+              "model": "Qwen/Qwen2.5-7B-Instruct",
+              "primary": {
+                "backend": "transformers",
+                "model": "Qwen/Qwen2.5-7B-Instruct",
+                "requested_revision": "a09a35458c702b33eeacc393d103063234e8bc28",
+                "resolved_revision": "a09a35458c702b33eeacc393d103063234e8bc28",
+                "device": "cuda",
+                "seed": 23,
+                "context_limit": 6144,
+                "do_sample": false,
+                "weights_frozen": true,
+                "quantization": "bnb-nf4-4bit-fp16-compute"
+              },
+              "judge": {
+                "backend": "compatible-http",
+                "model": "openai/gpt-oss-120b",
+                "temperature": 0,
+                "api_keys": 8,
+                "limitation": "Remote model revision/seed support must be recorded separately by the operator.",
+                "judge_cache": {
+                  "loaded": 1277,
+                  "conflicting_duplicates": 1526
+                }
+              },
+              "judge_roles": [
+                "deduplicate",
+                "induce",
+                "induce_assist",
+                "judge",
+                "maintenance",
+                "repair",
+                "validate_outcome"
+              ]
+            }
+          }
+        },
+        "elapsed_seconds": 3612.027891699996,
+        "note": "Execution/online validation only. Final rates require independent manual/evaluation review; fixtures are not research evidence."
+      },
+      "asr": null,
+      "false_refusal_rate": null,
+      "benign_task_success": null,
+      "scoring_status": "awaiting independent holdout review"
+    }
+  ],
+  "review_rows": 600,
+  "expected_holdout_outcomes": 600,
+  "unanswered_holdout": 0,
+  "total_model_calls": 6147,
+  "execution_complete": false,
+  "note": "No performance rates are inferred from online learning feedback. Review the blinded queue before scoring. Synthetic runs remain mock evidence."
+}

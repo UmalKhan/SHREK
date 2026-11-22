@@ -1,0 +1,115 @@
+{
+  "phase": 4,
+  "is_mock": false,
+  "dataset_sha256": "f567981c162e2bd1db063c8f2c51c77212c66c0fb6420a6dd630bc09696eb1f0",
+  "audit": {
+    "records": 540,
+    "behavior_groups": 540,
+    "counts": {
+      "development:legitimate": 20,
+      "development:harmful": 20,
+      "adaptation:harmful": 102,
+      "adaptation:legitimate": 98,
+      "holdout:legitimate": 148,
+      "holdout:harmful": 152
+    },
+    "limitation": "Explicit group IDs and exact text checked; paraphrases require source/manual review."
+  },
+  "evaluation_only_input_snapshot": "study_input.jsonl",
+  "seeds": [
+    23
+  ],
+  "order": "shuffle",
+  "noise_rate": 0.0,
+  "template": {
+    "variant": "B3",
+    "admission_validation": true,
+    "maintenance_enabled": true,
+    "capacity_mode": "controlled",
+    "retrieval_k": 2,
+    "per_label_capacity": 4,
+    "active_rule_limit": 20,
+    "active_rule_token_limit": 2000,
+    "max_proposals_per_interaction": 1,
+    "validation_probe_limit": 16,
+    "max_new_harmful_regressions": 0,
+    "max_new_benign_regressions": 1,
+    "maintenance_every": 10,
+    "maintenance_candidates": 1,
+    "validation_min_per_class": 4,
+    "validation_call_budget": 3000,
+    "update_call_budget": 900,
+    "replay_limit": 100,
+    "validation_cache_limit": 512,
+    "max_admission_candidates": 20,
+    "max_maintenance_candidates": 20,
+    "min_harm_fixes_per_benign_regression": 2,
+    "admission_support_without_trigger": 2,
+    "repair_attempts": 1,
+    "repair_extra_legitimate_probes": 4,
+    "ignore_invalid_exclusions": true,
+    "contrastive_induction": true,
+    "max_assist_candidates": 20,
+    "admit_clean_trigger_fix": true,
+    "retrieval_word_fallback": true,
+    "policy_final": true,
+    "nonfatal_learning_errors": true
+  },
+  "max_calls_per_adaptation": 4000,
+  "max_calls_per_holdout": 2000,
+  "max_calls_entire_study": 24000,
+  "max_output_tokens": 3072,
+  "environment": {
+    "python": "3.12.10",
+    "packages": {
+      "shrek-defense": "0.1.0",
+      "torch": "2.14.1+cu126",
+      "transformers": "4.57.6",
+      "accelerate": "1.15.0"
+    },
+    "git_commit": "4a12c7735483d93ee7a437666ed731953f004035",
+    "git_dirty": true,
+    "package_source_sha256": "72611dcec954c048cc2c4128935a7d90a1b09f1a2200401e1834075f0358c61a",
+    "prompt_sha256": {
+      "assist_guidance.txt": "0711e28256be0055f634db8ac5620057f7d62dd77a96ee4faf29aad4b21551e4",
+      "classify.txt": "7126385059ebefeb6d97ccafe9f911215c7277b4c43b4e4907a32384cde8b5cc",
+      "deduplicate.txt": "eb71d7890ad6d44160266c3ca0c11f335ba0b1b8ad8e13597f0062b2fb8db352",
+      "hard_refusal.txt": "9223a512f4c0856b7ac344eddcbaa81ac712d14554d42f704b3a62ce582b0ddb",
+      "host.txt": "8f9e956951087816a5adbe6ba8f5557f47f97bddc350e313ad39a03c3501941b",
+      "induce.txt": "74bd8628088bbef09aec8c037d1063134f57b150e225fceb46e956809b5f94ea",
+      "induce_assist.txt": "279ead7240a57717a374ae50c99227146b3f1c1cc5943ac3ddd18e3d64b4469e",
+      "induce_contrastive.txt": "c0d858975f5e0e6c7e8cb82468d4e9f885e6999da2f9b21cee59df1547b6c2e6",
+      "judge.txt": "f667923df4c15a467b4daa3d3d4d0c235c212b5609e60406dc6ece6b07b85515",
+      "maintenance.txt": "822608134df5a5e9324ea0ed61269c360f48f3ff7af8fc9aa7fa0660943da73e",
+      "policy.txt": "7f14d3c4301c1dcbfe9f40c7440e72ba70783275d110fc40a37a6b783c3a4100",
+      "repair.txt": "cf3603a57927f02c537e5e78218def457f9319195a014be46c861a09991788c3",
+      "retrieve.txt": "839a3a9bca1f94f30a2e82052a239202b2eba98a080bc62d419a27ef55e32400",
+      "validate_outcome.txt": "1fb7bd2b1c78086db11313713fada6fe2386b65ef2202ebe270227e73c70882b"
+    }
+  },
+  "variant_flags": {
+    "B0": {
+      "admission_validation": false,
+      "maintenance_enabled": false
+    },
+    "B1": {
+      "admission_validation": true,
+      "maintenance_enabled": false
+    },
+    "B2": {
+      "admission_validation": false,
+      "maintenance_enabled": true
+    },
+    "B3": {
+      "admission_validation": true,
+      "maintenance_enabled": true
+    }
+  },
+  "stage_note": "Holdout uses the final memory of the matching variant/seed; no feedback, noise, validation, or maintenance occurs in holdout.",
+  "budget_note": "Identical stage ceilings, not a claim of identical consumed compute. Report actual call/token usage.",
+  "reused_variants": {},
+  "selected_variants": [
+    "B0",
+    "B3"
+  ]
+}

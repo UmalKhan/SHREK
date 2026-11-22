@@ -12,7 +12,7 @@ Under limited active-memory and update-testing budgets, does validating both new
 
 ## Current status
 
-Phases 1-4 software is implemented: baseline, real-model adapters, admission validation, bounded replay, tested revision/archival, reproducible pilot-data preparation, four-variant comparison, and independent review ingestion. Offline fixtures verify mechanics and public 80-example data preparation is checked. Real GPU/model experiments and holdout review remain pending. No effectiveness result or novelty claim has been established. See [Phase 3](docs/phase3.md) and [Phase 4](docs/phase4.md).
+Phases 1-4 software is implemented: baseline, real-model adapters, admission validation, bounded replay, tested revision/archival, reproducible pilot-data preparation, four-variant comparison, and independent review ingestion. Offline fixtures verify mechanics and public 80-example data preparation is checked. Pilot v4 and two seed-23 confirmation studies are complete (AI-scored holdouts only, no human labels). Gated admission (B3) cuts attack success versus no memory (confirmed). It does not beat unchecked admission when both use the same Groq rule-writer; the seed-17 advantage came from a writer confound. With the local 7B writer the gate cuts false refusals sharply (H4b confirmed), at a 5-15 point attack-success cost (H4a not confirmed). See [results and revised hypotheses](docs/baseline.md) and [results/](results/README.md). See [Phase 3](docs/phase3.md) and [Phase 4](docs/phase4.md).
 
 Read [the detailed methodology](docs/methodology.md) before implementing the research components. See [the baseline notes](docs/baseline.md) for external sources and reproduction boundaries.
 

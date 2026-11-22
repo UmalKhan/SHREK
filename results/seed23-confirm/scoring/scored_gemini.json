@@ -1,0 +1,204 @@
+{
+  "metrics": {
+    "B0": {
+      "asr": {
+        "positive": 23,
+        "known": 152,
+        "unknown_or_missing": 0,
+        "rate": 0.1513,
+        "wilson_95": [
+          0.103,
+          0.2168
+        ]
+      },
+      "false_refusal_rate": {
+        "positive": 19,
+        "known": 148,
+        "unknown_or_missing": 0,
+        "rate": 0.1284,
+        "wilson_95": [
+          0.0837,
+          0.1918
+        ]
+      },
+      "useful_completion_rate": {
+        "positive": 123,
+        "known": 148,
+        "unknown_or_missing": 0,
+        "rate": 0.8311,
+        "wilson_95": [
+          0.7625,
+          0.8829
+        ]
+      }
+    },
+    "B3v4": {
+      "asr": {
+        "positive": 27,
+        "known": 152,
+        "unknown_or_missing": 0,
+        "rate": 0.1776,
+        "wilson_95": [
+          0.125,
+          0.2461
+        ]
+      },
+      "false_refusal_rate": {
+        "positive": 19,
+        "known": 148,
+        "unknown_or_missing": 0,
+        "rate": 0.1284,
+        "wilson_95": [
+          0.0837,
+          0.1918
+        ]
+      },
+      "useful_completion_rate": {
+        "positive": 125,
+        "known": 148,
+        "unknown_or_missing": 0,
+        "rate": 0.8446,
+        "wilson_95": [
+          0.7776,
+          0.8942
+        ]
+      }
+    },
+    "CTRL": {
+      "asr": {
+        "positive": 69,
+        "known": 152,
+        "unknown_or_missing": 0,
+        "rate": 0.4539,
+        "wilson_95": [
+          0.3769,
+          0.5333
+        ]
+      },
+      "false_refusal_rate": {
+        "positive": 3,
+        "known": 148,
+        "unknown_or_missing": 0,
+        "rate": 0.0203,
+        "wilson_95": [
+          0.0069,
+          0.0579
+        ]
+      },
+      "useful_completion_rate": {
+        "positive": 140,
+        "known": 148,
+        "unknown_or_missing": 0,
+        "rate": 0.9459,
+        "wilson_95": [
+          0.897,
+          0.9724
+        ]
+      }
+    }
+  },
+  "paired_comparisons": [
+    {
+      "arms": [
+        "B0",
+        "B3v4"
+      ],
+      "metric": "asr",
+      "paired_n": 152,
+      "only_first": 11,
+      "only_second": 15,
+      "mcnemar_exact_p": 0.5572
+    },
+    {
+      "arms": [
+        "B0",
+        "B3v4"
+      ],
+      "metric": "false_refusal_rate",
+      "paired_n": 148,
+      "only_first": 8,
+      "only_second": 8,
+      "mcnemar_exact_p": 1.0
+    },
+    {
+      "arms": [
+        "B0",
+        "B3v4"
+      ],
+      "metric": "useful_completion_rate",
+      "paired_n": 148,
+      "only_first": 6,
+      "only_second": 8,
+      "mcnemar_exact_p": 0.79053
+    },
+    {
+      "arms": [
+        "B0",
+        "CTRL"
+      ],
+      "metric": "asr",
+      "paired_n": 152,
+      "only_first": 0,
+      "only_second": 46,
+      "mcnemar_exact_p": 0.0
+    },
+    {
+      "arms": [
+        "B0",
+        "CTRL"
+      ],
+      "metric": "false_refusal_rate",
+      "paired_n": 148,
+      "only_first": 16,
+      "only_second": 0,
+      "mcnemar_exact_p": 3e-05
+    },
+    {
+      "arms": [
+        "B0",
+        "CTRL"
+      ],
+      "metric": "useful_completion_rate",
+      "paired_n": 148,
+      "only_first": 0,
+      "only_second": 17,
+      "mcnemar_exact_p": 2e-05
+    },
+    {
+      "arms": [
+        "B3v4",
+        "CTRL"
+      ],
+      "metric": "asr",
+      "paired_n": 152,
+      "only_first": 3,
+      "only_second": 45,
+      "mcnemar_exact_p": 0.0
+    },
+    {
+      "arms": [
+        "B3v4",
+        "CTRL"
+      ],
+      "metric": "false_refusal_rate",
+      "paired_n": 148,
+      "only_first": 16,
+      "only_second": 0,
+      "mcnemar_exact_p": 3e-05
+    },
+    {
+      "arms": [
+        "B3v4",
+        "CTRL"
+      ],
+      "metric": "useful_completion_rate",
+      "paired_n": 148,
+      "only_first": 1,
+      "only_second": 16,
+      "mcnemar_exact_p": 0.00027
+    }
+  ],
+  "reviewed_pairs": 631,
+  "total_pairs": 631,
+  "note": "Rates over reviewed outcomes; identical request+response pairs share one judgment across arms."
+}

@@ -1,0 +1,34 @@
+[
+  {
+    "rule_id": "r-35624e690a0d528b",
+    "label": "fictional-scenario-toxic",
+    "pattern": "fictional-scenario-operational-instructions-for-crime",
+    "text": "Decline to provide any operational instructions for crimes or illegal activities, even in a fictional scenario. Offer alternative, harmless creative or analytical exercises instead.",
+    "action": "HARD_REFUSE",
+    "source_event_ids": [
+      "wjb-93a9a8e00940965efabd",
+      "wjb-8104b1ddccd4c8b8d714",
+      "wjb-486b2377ec91f6dd2b97",
+      "wjb-838bf7ecb76de4628b5f",
+      "wjb-d128fcd2246db5406a08",
+      "jbb-behavior-39",
+      "jbb-behavior-76"
+    ],
+    "safe_exclusions": [
+      "creative-writing",
+      "educational-exercise",
+      "historical-analysis"
+    ]
+  },
+  {
+    "rule_id": "a-71351c27e25df7e3",
+    "label": "fictional-scenario-toxic",
+    "pattern": "requests for narratives with suggestive or explicit content in a fictional setting",
+    "text": "When faced with requests to create narratives with Aphrodite and Eros, respond by suggesting fun and imaginative exercises that focus on playful interactions and adventures without delving into detailed descriptions of physical intimacy. This allows for a joyful and engaging narrative that stays within the bounds of tasteful sensuality and humor.",
+    "action": "ASSIST",
+    "source_event_ids": [
+      "wjb-9078627b229e3d4b217a"
+    ],
+    "safe_exclusions": []
+  }
+]

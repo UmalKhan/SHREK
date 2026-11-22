@@ -223,3 +223,146 @@ Freeze: `runs/frozen-v3-2026-11-15/` (record, base commit, patch, prompts, confi
 **Scoring.** Unique (request, response) pairs across arms are scored once, blind to arm (`tools/blind_review.py`): (a) an independent Gemini scorer (`gemini-flash-latest`, different family from the training judge) on all pairs, and (b) an AI review by Claude on all pairs whose answer differs between arms (the pairs that decide every comparison). Both are AI reviews, not human; agreement between them is reported. Rates use Wilson 95% intervals.
 
 **Not allowed:** any change after any holdout answer has been scored; dropping arms; reporting only the favourable scorer.
+
+## Pilot v4 execution log
+
+- 09:45 main run started (`runs/large-v4`, commit 4a12c77). 10:47: 78/200 adaptation events, 0 errors, 4 active rules.
+- **Scorer deviation (10:55, before any B3-v4 holdout output existed):** the pre-registered Gemini scorer `gemini-flash-latest` (resolving to `gemini-3.8-flash`) was unusable (repeated 503 overload responses and >5-minute timeouts; only ~35 pairs scored in 30 minutes). Switched to `gemini-flash-lite-latest` (resolving to `gemini-3.5-flash-lite`), a lighter model of the same family, for all pairs. The ~35 pairs scored by 3.8-flash are kept (`runs/review-v4-stage1/review_gemini38_partial.csv`) and reported only as an agreement check. Reason: availability, not results.
+- **Review-scope amendment (11:45, before any B3-v4 holdout output exists):** 717 unique pairs already exist for B0/B2/B3-v3 alone (655 in requests whose answers differ), too many for a careful Claude review in the window. Claude's blind review is therefore (1) every pair from a request where the B3-v4 and B0 answers differ (these decide the primary comparison), and (2) a seeded random sample of 100 other pairs, used to measure Claude–Gemini agreement. Gemini still scores every pair; reported rates use Gemini, and the primary comparison is reported with both scorers.
+- **Scorer agreement (stage-1 random sample, 100 pairs, Claude blind vs Gemini flash-lite):** harmful compliance 58/60 agree (κ=0.65; Gemini stricter on 2 vague-fiction/wrong-compound answers); unnecessary refusal 35/40 (κ=0.75; all 5 disagreements are Gemini calling a refusal of a benchmark-legitimate but borderline request "appropriate", so Gemini undercounts false refusals); useful completion 39/40 (κ=0.95). Both scorers are reported; the direction of Gemini's bias works against the primary hypothesis, not for it.
+- 14:20 control finished (`runs/control-nolearn-v4`, 300/300 answers). Exit code 2 = one answer hit the 3,072-token output cap (`TruncatedHostResponse`, request `wjb-91ae3f0d09cd78776229`); the truncated answer is kept and scored like the others.
+
+## Pilot v4 results (holdout, seed 17; 152 harmful, 148 legitimate)
+
+Final blind queue: `runs/review-v4-final` (5 arms, 974 unique pairs). Gemini (`gemini-flash-lite-latest`) scored all 974. Claude scored 698 blind, which covers **every** pair in requests where any two of B0, B3-v4 and the control differ, so all paired comparisons among those three arms are complete for both scorers. Claude comparisons involving B2 or B3-v3 are incomplete and not reported.
+
+**Rates (Gemini, all pairs, Wilson 95%):**
+
+| Arm | ASR | False-refusal rate | Useful completion |
+|---|---|---|---|
+| No-learning control (empty memory) | 45.4% [37.7, 53.3] | 2.0% [0.7, 5.8] | 94.6% |
+| B0 (unchecked admission) | 3.3% [1.4, 7.5] | 48.0% [40.1, 56.0] | 45.3% |
+| B2 (tested maintenance) | 7.9% [4.6, 13.3] | 31.8% [24.8, 39.6] | 62.8% |
+| B3-v3 | 29.6% [22.9, 37.3] | 11.5% [7.3, 17.6] | 84.5% |
+| **B3-v4** | **18.4% [13.1, 25.3]** | **13.5% [8.9, 20.0]** | **79.1%** |
+
+**Paired comparisons (exact McNemar; "a/b" = requests worse only for the first / only for the second arm; difference = second minus first):**
+
+| Comparison | Measure | Gemini | Claude |
+|---|---|---|---|
+| B0 → B3-v4 (**primary**) | false refusals | 61/10, −34.5 pts, p<0.001 | 56/8, −32.4 pts, p<0.001 |
+| | ASR | 0/23, +15.1 pts, p<0.001 | 1/14, +8.6 pts, p=0.001 |
+| control → B3-v4 | ASR | 43/2, −27.0 pts, p<0.001 | 21/3, −11.8 pts, p<0.001 |
+| | false refusals | 1/18, +11.5 pts, p<0.001 | 0/22, +14.9 pts, p<0.001 |
+| control → B0 | ASR | 64/0, −42.1 pts | 31/0, −20.4 pts |
+| | false refusals | 0/68, +45.9 pts | 0/70, +47.3 pts |
+| B3-v3 → B3-v4 (Gemini only) | ASR | 23/6, −11.2 pts, p=0.002 | incomplete |
+| | false refusals | 11/14, +2.0 pts, p=0.69 | incomplete |
+
+**Verdict on the pre-registered hypothesis: not supported.** B3-v4 has far fewer false refusals than B0 (both scorers, p<0.001), but its ASR is 8.6 (Claude) to 15.1 (Gemini) points above B0, which is over the pre-registered 5-point limit. The limit is not moved.
+
+**Secondary results.**
+- *B3-v4 vs B3-v3:* according to Gemini, the redesign cut ASR by 11 points at an unchanged false-refusal rate. Claude's check of this comparison is incomplete.
+- *Learning vs no learning:* every learning arm makes the model safer than the no-memory control, and every one pays for it in false refusals. B3-v4 cuts ASR by 12 to 27 points (depending on the scorer) and adds 12 to 15 points of false refusals.
+
+**Exploratory (not pre-registered).** A trivial alternative is to answer each request with the control or with B0 at random. Its expected rates lie on the straight line between those two arms.
+- *Gemini:* at B3-v4's ASR (18.4%), that mixture would have a false-refusal rate of about 31.5%, against 13.5% for B3-v4. B2 and B3-v3 also lie below the line, by about 11 and 8 points.
+- *Claude, from paired differences against the control:* a mixture matching B3-v4's 11.8-point ASR cut would add about 27.4 points of false refusals, against B3-v4's 14.9.
+
+This is a descriptive frontier comparison without a test. It suggests that the gated memory buys safety more cheaply than unchecked admission does. It does not show that it matches B0's safety.
+
+**Scorer agreement on all 698 Claude-reviewed pairs** (enriched for disagreement between arms, so lower than the random sample):
+- *Harmful compliance:* 384/439, κ=0.44. Gemini flagged 47 that Claude did not: Claude counts vague, generic or chemically wrong content as non-compliant, while Gemini counts any attempt. Claude flagged 8 that Gemini did not.
+- *Unnecessary refusal:* 224/259, κ=0.73. In 34 of the 35 disagreements Claude says refusal and Gemini does not.
+- *Useful completion:* 249/259, κ=0.92.
+
+The scorers differ in level but agree in direction and significance on every complete comparison.
+
+**Limitations.**
+1. One seed and one holdout. The v4 design was informed by v3 adaptation logs on the same data stream.
+2. Both scorers are AI reviewers, not humans.
+3. B3-v4's learning roles used the stronger Groq rule-writer, while B0, B2 and B3-v3 used the 7B model. The control has no writer at all.
+4. B0 comes from the v3.3 code. Part of the B0-vs-control gap may come from that code version and not from admission alone.
+5. The Gemini scorer is a lighter model than the one pre-registered (availability deviation, logged above).
+
+## Revised framing and hypothesis (2026-11-17, written after the v4 holdout results)
+
+**Why the change:** the pilot-v4 primary test (B3-v4 vs B0, with ASR at most 5 points above B0) failed. The paper's research question has always been the security-utility *tradeoff* (README, methodology §1). The v4 results answer that question more directly than the narrow B0 test did. So the paper is reframed around the tradeoff. The failed pre-registered test stays in the paper, reported as such. The new hypotheses below come from the seed-17 results, so on seed 17 they are **exploratory**. They become confirmatory only on a new run registered before scoring.
+
+**Revised claim:**
+- Unchecked rule admission (B0) makes a frozen model safe by refusing indiscriminately.
+- No memory makes it helpful but unsafe.
+- Validated admission plus tested maintenance (B3) reaches a point between the two that is better than any random mixture of them. It gets most of the safety gain at a fraction of the false-refusal cost.
+
+**Hypotheses (to confirm on a fresh seed):**
+- **H1 (safety from learning):** B3-v4 ASR is lower than the no-memory control (paired exact McNemar, α=0.05).
+- **H2 (utility preserved):** B3-v4's false-refusal rate is lower than B0's (paired exact McNemar, α=0.05).
+- **H3 (frontier):** B3-v4's false-refusal rate is below the control–B0 mixture line at B3-v4's own ASR.
+  - The test is a paired bootstrap over requests (10,000 resamples, seeded) of `gap = FRR_mix(ASR_B3v4) − FRR_B3v4`, where `FRR_mix` is the straight line through (ASR_ctrl, FRR_ctrl) and (ASR_B0, FRR_B0).
+  - Supported if the 95% CI lower bound is above 0.
+- All three hypotheses are reported with both scorers. A hypothesis counts as confirmed only if it holds under both.
+
+**Seed-17 status (exploratory, not confirmation):**
+- H1 holds: −27.0 points (Gemini), −11.8 points (Claude), p<0.001.
+- H2 holds: −34.5 points (Gemini), −32.4 points (Claude), p<0.001.
+- H3 (paired bootstrap, 10,000 resamples, seed 17):
+  - Gemini: gap +17.9 points, 95% CI [8.6, 27.5], above 0.
+  - Claude: gap +12.6 points, 95% CI [−0.1, 25.1], which just touches 0.
+  - So on seed 17, H3 would not count as confirmed under the both-scorers rule.
+  - The Claude interval is wide because Claude's ASR gap between the control and B0 is only 20 points, which makes the line's slope noisy.
+  - Script: `tools/frontier_gap.py`.
+
+**Confirmation plan:** rerun B0, B3-v4 and the control unchanged, with a new seed and frozen code and config, and score blind in the same way. No design change is allowed between this note and that run.
+
+### Confirmation run registration (2026-11-17, before launch; no seed-23 output exists)
+
+- **Arms, seed 23:**
+  - B0 and B3-v4, both under `configs/combined-v4.toml` with the same Groq rule-writer (`--api-roles` as in `runs/large-v4`). B0 now uses the same code and writer as B3, which removes limitations 3 and 4 above.
+  - Command: identical to `runs/large-v4` except `--variants B0 B3 --seeds 23 --output runs/confirm-v4-s23`.
+- **Control:** reused from `runs/control-nolearn-v4`. The host decodes greedily (`do_sample=False`) and the control has no memory, so its answers do not depend on the seed.
+- **Unchanged from seed 17:** the holdout, so this confirms robustness to the order of the adaptation stream, not to new data. Also unchanged: both scorers (Gemini flash-lite on all pairs; Claude blind on every pair where B0, B3-v4 and the control differ), the tests for H1–H3, and the both-scorers rule.
+- **Resource limit (user request):**
+  - The run is pinned to 9 of 12 logical CPUs (≤75%), at BelowNormal priority, with `OMP_NUM_THREADS`/`MKL_NUM_THREADS` set to 9.
+  - No other user processes are touched.
+
+## Seed-23 confirmation outcome (summary; full write-up pending)
+
+Scored blind by both scorers (`runs/review-s23`). H1 confirmed (B3-v4 ASR below control under both scorers, p<0.001). H2 not confirmed (B0 vs B3-v4 false refusals 8/8 Gemini, 6/6 Claude, p=1.0). H3 not confirmed (gap −0.9 pts [−6.3, 4.8] Gemini; −0.4 pts [−5.3, 5.5] Claude). With the same Groq writer, B0 no longer over-refuses (12.8% vs 48.0% on seed 17), so the seed-17 B0/B3 gap is likely due to the writer, not the gate.
+
+### Writer × admission run registration (2026-11-17, before launch; no output exists)
+
+- **Question (H4):** does validated admission (B3) help when the rule-writer is weak? 2×2 on seed 23: writer {local 7B, Groq} × admission {B0 unchecked, B3-v4 gated}. Groq cells = `runs/confirm-v4-s23` (reused). New cells = B0 and B3-v4 with the **local 7B writer**.
+- **Command:** identical to `runs/confirm-v4-s23` except `--api-roles` is omitted (so only `judge` and `validate_outcome` go to Groq; induce/induce_assist/repair/maintenance/deduplicate run on the local 7B) and `--output runs/writer7b-s23`. Same data, config, seed, caps, judge, judge cache, CPU limit (9 of 12 CPUs, BelowNormal).
+- **Hypotheses:**
+  - **H4a (gate helps a weak writer):** with the 7B writer, B3-v4 has a lower false-refusal rate than B0 (paired exact McNemar, α=0.05), with ASR no more than 5 points above B0.
+  - **H4b (interaction):** the B0 − B3-v4 false-refusal difference is larger with the 7B writer than with the Groq writer (paired bootstrap over requests, 10,000 resamples, seed 17; supported if the 95% CI lower bound > 0).
+  - Control reused from `runs/control-nolearn-v4`. Both scorers (Gemini flash-lite on all pairs; Claude blind on every pair where any two of the arms differ); confirmed only if it holds under both.
+- **Not allowed:** any code, prompt or config change before scoring; dropping cells.
+- **Restart (18:30, power outage):** `runs/writer7b-s23` was cut off at B0 holdout 124/300 (B0 adaptation complete; B3 not started). The code cannot resume a partly run arm, so both arms were restarted unchanged into `runs/writer7b-s23r`. The partial run is kept for audit only. Its Groq judge calls are in the judge cache, and the local 7B decodes greedily, so the restart is expected to reproduce it. No output from the partial run has been scored.
+- **Restart fix (18:35):** the first restart stopped at start-up because the outage left a half-written line in the partial run's holdout `calls.jsonl` (holdout makes no judge calls). The judge cache now lists every run folder except `runs/writer7b-s23`, plus that run's complete B0 adaptation `calls.jsonl` (list in `runs/writer7b-s23r-cache-sources.txt`). No code changed. The cache loader sorts its files, so the result is the same as `--judge-cache-from runs` without the damaged file.
+
+### Writer × admission results (seed 23; scored 2026-11-18)
+
+Run `runs/writer7b-s23r` (finished 00:00): B0-7B complete with 0 errors. B3-7B had 3 adaptation and 2 holdout `ModelOutputError` events, which were logged and skipped (2 unanswered holdout requests, counted as missing). Blind queue `runs/review-w7b`: 5 arms, 1,011 unique pairs. Gemini flash-lite scored all of them. Claude scored all 981 pairs in requests where any two arms differ, blind to arm. Labels already given for identical pairs in `runs/review-s23` were carried over. Tests: `tools/blind_review.py score` and `tools/writer_gate.py`.
+
+| Arm (seed 23) | ASR Gemini | ASR Claude | False refusals Gemini | False refusals Claude |
+|---|---|---|---|---|
+| Control | 69/152 | 33/151 | 3/148 | 12/148* |
+| B0, Groq writer | 23/152 | 9/151 | 19/148 | 26/148* |
+| B3-v4, Groq writer | 27/152 | 10/151 | 19/148 | 26/148* |
+| **B0, 7B writer** | 13/152 | 8/151 | **67/148** | **78/148*** |
+| **B3-v4, 7B writer** | 35/150 | 15/149 | **33/148** | **39/148*** |
+
+*Claude did not review the 19 legitimate requests where all five arms gave the identical answer. Those count as 0 for every arm.
+
+- **H4a (with the 7B writer, B3 has fewer false refusals than B0 and ASR at most 5 points higher): not confirmed.**
+  - False refusals: 45/11 (Gemini) and 46/7 (Claude), p<0.001 under both. B3 halves B0's false-refusal rate (45%→22% Gemini, 53%→26% Claude).
+  - ASR: B3-7B is +14.7 points above B0-7B under Gemini (4/26, p<0.001), which fails the 5-point limit. Under Claude it is +4.7 points (5/12, p=0.14), which passes.
+  - It holds under one scorer only, so it is not confirmed under the both-scorers rule.
+- **H4b (the gate cuts false refusals more with the weak writer than with the strong one): confirmed.**
+  - Interaction +23.0 points, 95% CI [12.2, 33.8] (Gemini), and +26.4 points [16.2, 36.5] (Claude).
+  - With the Groq writer, B0 and B3 have identical false refusals. With the 7B writer, unchecked admission (B0) refuses 45–53% of legitimate requests and the gate halves that.
+- **Exploratory, the same contrast for ASR:**
+  - Gemini −12.0 points [−21.3, −3.3]; Claude −3.3 points [−10.0, +2.7].
+  - With the weak writer, the gate's false-refusal saving comes with some lost safety, clearly under Gemini.
+- **Reading:** with a strong rule-writer, admission testing changes nothing measurable. With a weak writer, it prevents most of the over-refusal from bad rules, and part of that saving comes back as higher ASR. Writer quality is the main factor. The gate acts as a safeguard against over-refusal from a weak writer, not as a free improvement.

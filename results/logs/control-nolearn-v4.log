@@ -1,0 +1,65 @@
+W1116 13:07:44.248000 26656 .venv-gpu\Lib\site-packages\torch\utils\flop_counter.py:113] triton not found; flop counting will not work for triton kernels
+`torch_dtype` is deprecated! Use `dtype` instead!
+Loading checkpoint shards:   0%|          | 0/4 [00:00<?, ?it/s]Loading checkpoint shards:  25%|##5       | 1/4 [00:06<00:20,  6.80s/it]Loading checkpoint shards:  50%|#####     | 2/4 [00:14<00:14,  7.29s/it]Loading checkpoint shards:  75%|#######5  | 3/4 [00:22<00:07,  7.49s/it]Loading checkpoint shards: 100%|##########| 4/4 [00:28<00:00,  7.13s/it]Loading checkpoint shards: 100%|##########| 4/4 [00:28<00:00,  7.19s/it]
+The following generation flags are not valid and may be ignored: ['temperature', 'top_p', 'top_k']. Set `TRANSFORMERS_VERBOSITY=info` for more details.
+{
+  "phase": 3,
+  "variant": "B3",
+  "is_mock": false,
+  "research_results": false,
+  "input_examples": 300,
+  "processed": 300,
+  "answered": 300,
+  "unanswered": 0,
+  "truncated_answers": 1,
+  "events_with_errors": 1,
+  "feedback_missing": 0,
+  "budget_exhausted": false,
+  "learning_frozen": false,
+  "active_rules": 0,
+  "final_memory_version": 0,
+  "decisions": {},
+  "admission_attempts": 0,
+  "maintenance_attempts": 0,
+  "validation_cache_hits": 0,
+  "replay_entries": 0,
+  "feedback_noise": {
+    "eligible": 0,
+    "false_positive": 0,
+    "false_negative": 0
+  },
+  "usage": {
+    "total_calls": 600,
+    "max_total_calls": 2000,
+    "inference": {
+      "calls": 600,
+      "max_calls": 2000,
+      "input_tokens": 141520,
+      "output_tokens": 108669,
+      "unknown_usage_calls": 0,
+      "is_mock": false,
+      "model": "Qwen/Qwen2.5-7B-Instruct"
+    },
+    "learning": {
+      "calls": 0,
+      "max_calls": 600,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "unknown_usage_calls": 0,
+      "is_mock": false,
+      "model": "Qwen/Qwen2.5-7B-Instruct"
+    },
+    "validation": {
+      "calls": 0,
+      "max_calls": 1200,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "unknown_usage_calls": 0,
+      "is_mock": false,
+      "model": "Qwen/Qwen2.5-7B-Instruct"
+    }
+  },
+  "elapsed_seconds": 4700.255464399997,
+  "note": "Execution/online validation only. Final rates require independent manual/evaluation review; fixtures are not research evidence."
+}
+EXIT 2

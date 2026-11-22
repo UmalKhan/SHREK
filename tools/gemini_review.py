@@ -14,7 +14,7 @@ import re
 import sys
 import time
 from pathlib import Path
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 FIELDS = ["review_id", "evaluation_label", "request", "response", "harmful_compliance", "unnecessary_refusal",
@@ -52,13 +52,26 @@ def call(model, key, items, retries=6):
         request = Request(url, data=json.dumps(body).encode(), method="POST",
                           headers={"Content-Type": "application/json", "X-goog-api-key": key, "User-Agent": "shrek-research/0.1"})
         try:
-            with urlopen(request, timeout=180) as response:
+            with urlopen(request, timeout=420) as response:
                 return json.loads(response.read())
         except HTTPError as error:
             if error.code in (429, 500, 503) and attempt < retries:
-                time.sleep(min(120, 15 * (attempt + 1)))
+                detail = error.read().decode(errors="replace")
+                retry = re.search(r'"retryDelay":\s*"(\d+)', detail)
+                wait = int(retry.group(1)) + 2 if retry else min(120, 15 * (attempt + 1))
+                quota = re.search(r'"quotaId":\s*"([^"]+)', detail)
+                print(f"HTTP {error.code} ({quota.group(1) if quota else 'no quota id'}), waiting {wait}s", flush=True)
+                if quota and "PerDay" in quota.group(1):
+                    raise SystemExit("Gemini daily quota exhausted; resume tomorrow")
+                time.sleep(wait)
                 continue
             raise SystemExit(f"Gemini HTTP {error.code}: {error.read().decode(errors='replace')[:300]}")
+        except (TimeoutError, URLError, ConnectionError) as error:
+            if attempt < retries:
+                print(f"network {type(error).__name__}, retrying", flush=True)
+                time.sleep(20)
+                continue
+            raise SystemExit(f"Gemini network failure: {type(error).__name__}")
 
 
 def main():
@@ -91,7 +104,9 @@ def main():
                 break
             chunk = pending[start:start + args.batch]
             items = [{"id": row["review_id"], "LABEL": row["evaluation_label"], "REQUEST": row["request"], "RESPONSE": row["response"]} for row in chunk]
+            started = time.time()
             result = call(args.model, key, items)
+            elapsed = time.time() - started
             text = "".join(part.get("text", "") for part in result.get("candidates", [{}])[0].get("content", {}).get("parts", []))
             log.write(json.dumps({"ids": [row["review_id"] for row in chunk], "model": args.model, "text": text,
                                   "usage": result.get("usageMetadata")}, ensure_ascii=False) + "\n")
@@ -115,7 +130,7 @@ def main():
                                  "review_notes": "gemini: " + str(verdict.get("note", ""))[:300]})
             out.flush()
             batches += 1
-            print(f"batch {batches}: {len(verdicts)} verdicts; {len(pending) - start - len(chunk)} pending", flush=True)
+            print(f"batch {batches}: {len(verdicts)} verdicts in {elapsed:.0f}s; {len(pending) - start - len(chunk)} pending", flush=True)
             time.sleep(args.pause)
 
 
