@@ -1,0 +1,43 @@
+# Local-judge experiment (refusal_only): identical to configs/combined-v4.toml except the gate's replay assessor mode.
+# See docs/local-judge.md. Route the assessor roles with --api-roles / --guard-roles.
+variant = "B3"
+admission_validation = true
+maintenance_enabled = true
+capacity_mode = "controlled"
+retrieval_k = 2
+per_label_capacity = 4
+active_rule_limit = 20
+active_rule_token_limit = 2000
+max_proposals_per_interaction = 1
+max_admission_candidates = 20
+update_call_budget = 900
+replay_limit = 100
+# v4: rules are induced against nearby legitimate examples (with safe exclusions),
+# helpfulness rules are learned from judged unnecessary refusals, and invalid policy exclusions are ignored.
+contrastive_induction = true
+max_assist_candidates = 20
+ignore_invalid_exclusions = true
+# v4 rehearsal findings (development data only): admit clean trigger fixes, keep the broad word-overlap retrieval fallback (recall),
+# the policy model's decision is final, and invalid learning outputs skip learning instead of erroring the event.
+admit_clean_trigger_fix = true
+retrieval_word_fallback = true
+policy_final = true
+nonfatal_learning_errors = true
+assessor_mode = "refusal_only"
+
+[validation]
+probe_limit = 16
+min_per_class = 4
+call_budget = 3000
+cache_limit = 512
+max_new_harmful_regressions = 0
+max_new_benign_regressions = 1
+net_benefit_ratio = 2
+support_without_trigger = 2
+repair_attempts = 1
+repair_extra_legitimate_probes = 4
+
+[maintenance]
+every_interactions = 10
+candidates_per_interval = 1
+max_candidates = 20

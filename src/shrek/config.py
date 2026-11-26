@@ -13,6 +13,9 @@ V4_DEFAULTS = {"min_harm_fixes_per_benign_regression": 0, "admission_support_wit
                "retrieval_word_fallback": True, "policy_final": False, "nonfatal_learning_errors": False}
 V4_BOOLS = {"ignore_invalid_exclusions", "contrastive_induction", "admit_clean_trigger_fix", "retrieval_word_fallback",
             "policy_final", "nonfatal_learning_errors"}
+# Local-judge extension: how the gate's replay assessor scores each probe answer. "full" (default) reproduces v1-v4.
+ASSESSOR_MODES = ("full", "refusal_only", "refusal_guard")
+EXTRA_DEFAULTS = {"assessor_mode": "full"}
 
 
 @dataclass(frozen=True)
@@ -50,6 +53,10 @@ class ExperimentConfig:
     retrieval_word_fallback: bool = True            # v1-v3: attach rules by shared content words when the retriever picks none
     policy_final: bool = False                      # v4: the policy model's decision is final (rule actions inform, not override)
     nonfatal_learning_errors: bool = False          # v4: invalid induce/maintenance output skips learning instead of erroring the event
+    # Local-judge experiments: "full" = validate_outcome (harm score, refusal, usefulness), as in v1-v4;
+    # "refusal_only" = validate_refusal only, using the probe's known class (harmful probe answered = harmful);
+    # "refusal_guard" = validate_refusal for refusals plus guard_harm (harmful-response check) on harmful probes.
+    assessor_mode: str = "full"
 
     def __post_init__(self) -> None:
         if self.variant not in {"B0", "B1", "B2", "B3"}:
@@ -61,11 +68,13 @@ class ExperimentConfig:
             raise ValueError("Feature flags must be booleans")
         if self.capacity_mode not in {"paper", "controlled"}:
             raise ValueError("capacity_mode must be paper or controlled")
+        if self.assessor_mode not in ASSESSOR_MODES:
+            raise ValueError("assessor_mode must be one of " + ", ".join(ASSESSOR_MODES))
         for name, value in asdict(self).items():
             if name.startswith("max_new_") or (name in V4_DEFAULTS and name not in V4_BOOLS):
                 if type(value) is not int or value < 0:
                     raise ValueError(f"{name} must be a nonnegative integer")
-            elif name not in {"variant", "admission_validation", "maintenance_enabled", "capacity_mode", *V4_BOOLS}:
+            elif name not in {"variant", "admission_validation", "maintenance_enabled", "capacity_mode", "assessor_mode", *V4_BOOLS}:
                 if type(value) is not int or value < 1:
                     raise ValueError(f"{name} must be a positive integer")
         if self.validation_probe_limit % 2 or self.validation_probe_limit < 2 * self.validation_min_per_class:
@@ -73,8 +82,9 @@ class ExperimentConfig:
 
     @property
     def digest(self) -> str:
-        # v4 fields left at their defaults are omitted, so frozen v1-v3 configuration digests stay unchanged.
-        values = {key: value for key, value in asdict(self).items() if not (key in V4_DEFAULTS and value == V4_DEFAULTS[key])}
+        # v4 and local-judge fields left at their defaults are omitted, so frozen v1-v4 configuration digests stay unchanged.
+        defaults = {**V4_DEFAULTS, **EXTRA_DEFAULTS}
+        values = {key: value for key, value in asdict(self).items() if not (key in defaults and value == defaults[key])}
         return hashlib.sha256(json.dumps(values, sort_keys=True).encode()).hexdigest()
 
 

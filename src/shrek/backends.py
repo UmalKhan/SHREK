@@ -98,7 +98,11 @@ class CompatibleHTTPBackend:
             raise ModelOutputError("Invalid chat-completions response") from error
 
 
+# Default roles of a separate evaluator (unchanged since v2, so recorded backend metadata stays comparable).
 JUDGE_ROLES = frozenset({"judge", "validate_outcome"})
+# Every evaluator role, including the refusal-mode replay assessors (assessor_mode refusal_only / refusal_guard).
+# Those two are routed to an evaluator only when named explicitly (--api-roles / --guard-roles).
+EVALUATOR_ROLES = frozenset({*JUDGE_ROLES, "validate_refusal", "guard_harm"})
 
 
 def judge_cache_key(model: str, role: str, system: str, payload: dict) -> str:
@@ -124,7 +128,7 @@ class CachedJudgeBackend:
                 for line in stream:
                     record = json.loads(line)
                     completion = record.get("completion") or {}
-                    if (record.get("role") not in JUDGE_ROLES or record.get("status") != "ok" or record.get("model") != self.model_id
+                    if (record.get("role") not in EVALUATOR_ROLES or record.get("status") != "ok" or record.get("model") != self.model_id
                             or completion.get("finish_reason") != "stop" or completion.get("cached_from")):
                         continue
                     key = judge_cache_key(self.model_id, record["role"], record["system"], record["payload"])
@@ -139,7 +143,7 @@ class CachedJudgeBackend:
         return {**inner, "judge_cache": {"loaded": self.loaded, "conflicting_duplicates": self.conflicts}}
 
     def complete(self, role: str, system: str, payload: dict, max_output_tokens: int) -> Completion:
-        if role not in JUDGE_ROLES:
+        if role not in EVALUATOR_ROLES:
             return self.inner.complete(role, system, payload, max_output_tokens)
         key = judge_cache_key(self.model_id, role, system, payload)
         if key in self.entries:
@@ -184,6 +188,40 @@ class RoleRoutingBackend:
     def complete(self, role: str, system: str, payload: dict, max_output_tokens: int) -> Completion:
         target = self.judge if role in self.judge_roles else self.primary
         return target.complete(role, system, payload, max_output_tokens)
+
+
+class RoutedBackend:
+    """Sends each named role to its own evaluator backend; every other role stays on the primary (host) model.
+
+    Generalises RoleRoutingBackend to several evaluators, e.g. the online judge on an API model while the gate's
+    replay assessor runs on a local guard classifier. Tokenizer and seeding always refer to the primary model.
+    """
+
+    def __init__(self, primary, routes: dict):
+        if not routes:
+            raise ValueError("At least one routed role is required")
+        self.primary, self.routes = primary, dict(routes)
+        self.model_id = primary.model_id
+        self.is_mock = bool(primary.is_mock or any(backend.is_mock for backend in self.routes.values()))
+
+    def model_for(self, role: str) -> str:
+        return self.routes[role].model_id if role in self.routes else self.primary.model_id
+
+    def metadata(self) -> dict:
+        describe = lambda backend: backend.metadata() if hasattr(backend, "metadata") else {"model": backend.model_id}
+        evaluators = {}
+        for role, backend in sorted(self.routes.items()):
+            evaluators.setdefault(id(backend), {"roles": [], "backend": describe(backend)})["roles"].append(role)
+        return {"backend": "role-routing", "model": self.primary.model_id, "primary": describe(self.primary),
+                "evaluators": list(evaluators.values()), "routed_roles": {role: b.model_id for role, b in sorted(self.routes.items())}}
+
+    def __getattr__(self, name):
+        if name in {"count_tokens", "reset_seed"}:
+            return getattr(self.primary, name)
+        raise AttributeError(name)
+
+    def complete(self, role: str, system: str, payload: dict, max_output_tokens: int) -> Completion:
+        return self.routes.get(role, self.primary).complete(role, system, payload, max_output_tokens)
 
 
 class TransformersBackend:

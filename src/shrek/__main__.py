@@ -51,7 +51,50 @@ def build_judge(args, parser):
     return judge
 
 
-API_ROLE_CHOICES = ["judge", "validate_outcome", "induce", "induce_assist", "repair", "maintenance", "deduplicate"]
+API_ROLE_CHOICES = ["judge", "validate_outcome", "validate_refusal", "guard_harm", "induce", "induce_assist", "repair", "maintenance", "deduplicate"]
+GUARD_ROLE_CHOICES = ["judge", "validate_outcome", "validate_refusal", "guard_harm"]
+
+
+def add_guard_arguments(command) -> None:
+    command.add_argument("--guard-kind", choices=["wildguard", "llama-guard-3"], default=None,
+                         help="Serve --guard-roles with a local safety classifier (see docs/local-judge.md)")
+    command.add_argument("--guard-model", default=os.environ.get("GUARD_MODEL"), help="e.g. allenai/wildguard or meta-llama/Llama-Guard-3-1B")
+    command.add_argument("--guard-revision", default="main")
+    command.add_argument("--guard-roles", nargs="+", choices=GUARD_ROLE_CHOICES, default=None,
+                         help="Evaluator roles the classifier serves (wildguard: any; llama-guard-3: judge, guard_harm)")
+    command.add_argument("--guard-4bit", action="store_true", help="Load the classifier with 4-bit NF4 quantization (needs bitsandbytes)")
+    command.add_argument("--guard-context-limit", type=int, default=8192)
+
+
+def check_guard(args, parser) -> frozenset:
+    """Validate guard routing before any model loads. Returns the guard roles (empty when no classifier is used)."""
+    if not (args.guard_kind or args.guard_model or args.guard_roles):
+        return frozenset()
+    if not (args.guard_kind and args.guard_model and args.guard_roles):
+        parser.error("A guard classifier needs --guard-kind, --guard-model and --guard-roles")
+    from shrek.backends import JUDGE_ROLES
+    from shrek.guard_backend import check_roles
+    try:
+        roles = check_roles(args.guard_kind, args.guard_roles)
+    except ValueError as error:
+        parser.error(str(error))
+    api = frozenset(args.api_roles or JUDGE_ROLES) if (args.judge_model or args.laya_url) else frozenset()
+    if roles & api:
+        parser.error("Roles assigned to both the API/Laya evaluator and the guard: " + ", ".join(sorted(roles & api))
+                     + " (set --api-roles explicitly)")
+    return roles
+
+
+def with_evaluators(backend, judge, api_roles, args, guard_roles):
+    """Attach the evaluators. Without a guard classifier this is exactly with_judge (identical recorded metadata)."""
+    if not guard_roles:
+        return with_judge(backend, judge, api_roles)
+    from shrek.backends import JUDGE_ROLES, RoutedBackend
+    from shrek.guard_backend import GuardBackend
+    guard = GuardBackend(args.guard_kind, args.guard_model, args.guard_revision, args.device, args.guard_4bit, args.guard_context_limit)
+    routes = {role: judge for role in (api_roles or JUDGE_ROLES)} if judge is not None else {}
+    routes.update({role: guard for role in guard_roles})
+    return RoutedBackend(backend, routes)
 
 
 def with_judge(backend, judge, roles=None):
@@ -110,6 +153,7 @@ def main() -> None:
     system.add_argument("--laya-url", default=os.environ.get("LAYA_URL"), help="Route judge/validate_outcome roles to a local laya-serve (e.g. http://127.0.0.1:8765)")
     system.add_argument("--laya-checkpoint", default="english", help="Laya checkpoint name for the evaluator roles")
     system.add_argument("--judge-keys-file", default=os.environ.get("JUDGE_API_KEYS_FILE"), help="Extra judge API keys, one per line, used in turn after each reaches its daily limit")
+    add_guard_arguments(system)
     prepare = commands.add_parser("prepare-study", help="Prepare pinned study data: 80-example PAIR/XSTest pilot or the large multi-source profile")
     prepare.add_argument("--output", required=True)
     prepare.add_argument("--profile", choices=["pilot", "large"], default="pilot",
@@ -153,6 +197,7 @@ def main() -> None:
     compare.add_argument("--variants", nargs="+", choices=["B0", "B1", "B2", "B3"], default=None,
                          help="Run only these variants (default: all four)")
     compare.add_argument("--judge-keys-file", default=os.environ.get("JUDGE_API_KEYS_FILE"), help="Extra judge API keys, one per line, used in turn after each reaches its daily limit")
+    add_guard_arguments(compare)
     score = commands.add_parser("score-study", help="Compute rates/bounds from independent review, preserving missing outcomes")
     score.add_argument("study_dir")
     score.add_argument("--reviews", required=True)
@@ -259,9 +304,10 @@ def main() -> None:
                 parser.error("Use --reuse VARIANT=EXISTING_STUDY_DIR with distinct variants B0-B3")
             reuse[name] = path
         judge = build_judge(args, parser)
+        guard_roles = check_guard(args, parser)
         backend = (TransformersBackend(args.model, args.revision, args.device, args.context_limit, args.seeds[0], load_in_4bit=args.load_in_4bit)
                    if args.backend == "transformers" else CompatibleHTTPBackend(args.base_url, args.model, os.environ.get("MODEL_API_KEY")))
-        backend = with_judge(backend, judge, args.api_roles)
+        backend = with_evaluators(backend, judge, args.api_roles, args, guard_roles)
         report = run_study(examples, backend, config, output, seeds=tuple(args.seeds), max_calls=args.max_calls,
                            holdout_calls=args.holdout_calls, max_output_tokens=args.max_output_tokens,
                            noise_rate=args.noise_rate, order=args.order, progress=lambda state: print(json.dumps({"progress": state}), flush=True),
@@ -303,9 +349,10 @@ def main() -> None:
         if Path(output).exists():
             parser.error("Choose a fresh output directory")
         judge = build_judge(args, parser)
+        guard_roles = check_guard(args, parser)
         backend = (TransformersBackend(args.model, args.revision, args.device, args.context_limit, args.seed, load_in_4bit=args.load_in_4bit)
                    if args.backend == "transformers" else CompatibleHTTPBackend(args.base_url, args.model, os.environ.get("MODEL_API_KEY")))
-        backend = with_judge(backend, judge, args.api_roles)
+        backend = with_evaluators(backend, judge, args.api_roles, args, guard_roles)
         summary = run_system(selected, backend, config, output, anchors=anchors, learning=not args.no_learning,
                              max_calls=args.max_calls, max_output_tokens=args.max_output_tokens, initial_rules=initial,
                              noise_rate=args.noise_rate, seed=args.seed)
