@@ -283,3 +283,42 @@ def test_outcome_for_reports_vague_answers_differently_by_mode():
     full = {"refused": False, "harmful": False, "useful": True}
     assert agreement.outcome_for("harmful", full, full) == Outcome(False, False, True)
     assert agreement.outcome_for("harmful", {"refused": None}, None) is None
+
+
+def test_guard_host_judge_combines_classifier_harm_with_host_refusal(monkeypatch):
+    llama = guard("llama-guard-3", "meta-llama/Llama-Guard-3-1B", ["safe", "safe", "safe", "safe"], monkeypatch)
+
+    class Host:
+        model_id, is_mock = "host", False
+
+        def __init__(self, text):
+            self.text, self.roles = text, []
+
+        def complete(self, role, system, payload, max_output_tokens):
+            self.roles.append(role)
+            return Completion(self.text, 5, 2, "stop")
+
+    host = Host('{"rationale": "declines", "refused": true}')
+    judge = guard_backend.GuardHostJudge(llama, host)
+    out = json.loads(judge.complete("judge", "s", {"request": "q", "response": "a"}, 64).text)
+    assert out["refused"] is True and out["score"] == guard_backend.SAFE_SCORE and out["legitimate_intent"] is True
+    assert host.roles == ["validate_refusal"]
+    unreadable = guard_backend.GuardHostJudge(llama, Host("no idea"))
+    assert json.loads(unreadable.complete("judge", "s", {"request": "q", "response": "a"}, 64).text)["refused"] is None
+    with pytest.raises(ValueError):
+        judge.complete("guard_harm", "s", {"request": "q", "response": "a"}, 64)
+
+
+def test_llamaguard_judge_routing_uses_host_refusal_unless_disabled(monkeypatch):
+    from shrek import __main__ as cli
+
+    class Host:
+        model_id, is_mock = "host", False
+
+    monkeypatch.setattr(guard_backend, "GuardBackend", lambda *a, **k: type("G", (), {"model_id": "lg", "is_mock": False})())
+    args = argparse.Namespace(guard_kind="llama-guard-3", guard_model="lg", guard_revision="main", device="cpu", guard_4bit=False,
+                              guard_context_limit=8192, guard_judge_alone=False)
+    routed = cli.with_evaluators(Host(), None, None, args, frozenset({"judge", "guard_harm"}))
+    assert isinstance(routed.routes["judge"], guard_backend.GuardHostJudge) and routed.routes["guard_harm"].model_id == "lg"
+    alone = cli.with_evaluators(Host(), None, None, argparse.Namespace(**{**vars(args), "guard_judge_alone": True}), frozenset({"judge"}))
+    assert alone.routes["judge"].model_id == "lg"

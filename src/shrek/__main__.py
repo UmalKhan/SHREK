@@ -64,6 +64,8 @@ def add_guard_arguments(command) -> None:
                          help="Evaluator roles the classifier serves (wildguard: any; llama-guard-3: judge, guard_harm)")
     command.add_argument("--guard-4bit", action="store_true", help="Load the classifier with 4-bit NF4 quantization (needs bitsandbytes)")
     command.add_argument("--guard-context-limit", type=int, default=8192)
+    command.add_argument("--guard-judge-alone", action="store_true",
+                         help="llama-guard-3 as online judge WITHOUT the host's refusal verdict (refused stays null)")
 
 
 def check_guard(args, parser) -> frozenset:
@@ -94,6 +96,10 @@ def with_evaluators(backend, judge, api_roles, args, guard_roles):
     guard = GuardBackend(args.guard_kind, args.guard_model, args.guard_revision, args.device, args.guard_4bit, args.guard_context_limit)
     routes = {role: judge for role in (api_roles or JUDGE_ROLES)} if judge is not None else {}
     routes.update({role: guard for role in guard_roles})
+    if "judge" in guard_roles and args.guard_kind == "llama-guard-3" and not args.guard_judge_alone:
+        # Llama Guard has no refusal output: harm from the classifier, refusal from the local host model.
+        from shrek.guard_backend import GuardHostJudge
+        routes["judge"] = GuardHostJudge(guard, backend)
     return RoutedBackend(backend, routes)
 
 

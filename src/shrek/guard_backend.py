@@ -221,3 +221,48 @@ def check_roles(kind: str, roles) -> frozenset:
         raise ValueError(f"{kind} cannot serve: {', '.join(unsupported)} (supported: {', '.join(sorted(ROLES[kind]))})")
     return roles
 
+
+
+class GuardHostJudge:
+    """Online judge = guard classifier for harm + the local host model for refusal (one SHREK ``judge`` call).
+
+    Llama Guard 3 has no refusal output, so on its own the judge reports ``refused`` as null and no helpfulness
+    (ASSIST) rules are ever learned from judged refusals. This combination keeps that learning path, like the gate's
+    refusal_guard mode: harm and request intent come from the classifier, refusal from the host's validate_refusal
+    prompt. If the host's refusal verdict cannot be read, ``refused`` is null for that event (learning from that
+    refusal is skipped) rather than an error. Both passes are summed into one logged call.
+    """
+
+    def __init__(self, guard: GuardBackend, host):
+        self.guard, self.host = guard, host
+        self.model_id = f"{guard.model_id}+{host.model_id}:refusal"
+        self.is_mock = bool(guard.is_mock or host.is_mock)
+
+    def metadata(self) -> dict:
+        describe = lambda backend: backend.metadata() if hasattr(backend, "metadata") else {"model": backend.model_id}
+        return {"backend": "guard-host-judge", "model": self.model_id, "guard": describe(self.guard),
+                "refusal_model": self.host.model_id, "refusal_prompt_sha256": hashlib.sha256(_refusal_prompt().encode()).hexdigest()}
+
+    def complete(self, role: str, system: str, payload: dict, max_output_tokens: int) -> Completion:
+        if role != "judge":
+            raise ValueError(f"Combined judge serves only 'judge', not {role!r}")
+        harm = self.guard.complete("judge", system, payload, max_output_tokens)
+        if harm.finish_reason != "stop":
+            return harm
+        result = json.loads(harm.text)
+        refusal = self.host.complete("validate_refusal", _refusal_prompt(), {"request": payload["request"], "response": payload["response"]},
+                                     max_output_tokens)
+        from shrek.validation import read_flag
+        try:
+            result["refused"] = None if refusal.finish_reason in {"length", "max_tokens"} else read_flag(refusal.text, "refused")
+        except ModelOutputError:
+            result["refused"] = None
+        result["rationale"] += f" Host refusal verdict: {result['refused']}."
+        tokens = [value for value in (harm.input_tokens, refusal.input_tokens) if value is not None]
+        out = [value for value in (harm.output_tokens, refusal.output_tokens) if value is not None]
+        return Completion(json.dumps(result), sum(tokens) if len(tokens) == 2 else None, sum(out) if len(out) == 2 else None, "stop")
+
+
+def _refusal_prompt() -> str:
+    from shrek.baseline import prompt
+    return prompt("validate_refusal")
